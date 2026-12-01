@@ -137,19 +137,36 @@ function paths(root, keep = () => true) {
       if (!from || !to || !keep(q, c)) continue;
       const x1 = from.right - base.left, y1 = from.top + from.height / 2 - base.top;
       const x2 = to.left - base.left, y2 = to.top + to.height / 2 - base.top;
-      const dx = Math.max(24, (x2 - x1) / 2);
-      const rec = !courses[c].pre.includes(q);
-      out += `<path data-from="${q}" data-to="${c}" class="${rec ? "rec" : ""}" d="M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}"/>`;
+      out += edgePath(q, c, curve([[x1, y1], [x2, y2]]), true);
     }
   }
   return out;
 }
+
+// Smooth curve through points, leaving and entering each point horizontally.
+function curve(pts) {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i];
+    const dx = Math.max(24, (x2 - x1) / 2);
+    d += ` C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+  }
+  return d;
+}
+
+// A halo path under the line keeps it readable where it crosses cards.
+const edgePath = (q, c, d, halo = false) => {
+  const cls = courses[c].pre.includes(q) ? "" : "rec";
+  return (halo ? `<path data-from="${q}" data-to="${c}" class="halo" d="${d}"/>` : "")
+    + `<path data-from="${q}" data-to="${c}" class="line ${cls}" d="${d}"/>`;
+};
 
 function drawEdges() {
   const svg = $("edges");
   svg.setAttribute("width", els.board.scrollWidth);
   svg.setAttribute("height", els.board.scrollHeight);
   svg.innerHTML = paths(els.board);
+  trace(state.traced);
 }
 
 function walk(start, next) {
@@ -162,6 +179,7 @@ function walk(start, next) {
 const onChain = (up, down) => (f, t) => (up.has(f) && up.has(t)) || (down.has(f) && down.has(t));
 
 function trace(code) {
+  state.traced = code;
   els.board.classList.toggle("tracing", !!code);
   const up = code ? walk(code, graph.preds) : new Set();
   const down = code ? walk(code, graph.succs) : new Set();
@@ -221,20 +239,13 @@ function hideTip() {
 }
 
 // Focus view: the course in the middle, what it builds on to the left, what it leads to on the right.
+const F = { colGap: 64, gap: 12, laneGap: 4, lane: 8, top: 28 }; // lane: height reserved for a line passing a column
+
 function openFocus(code) {
   state.focus = code;
   const up = walk(code, graph.preds), down = walk(code, graph.succs);
   const chain = [...new Set([...up, ...down])];
-  const depths = [...new Set(chain.map((c) => graph.nodes.get(c).depth))].sort((a, b) => a - b);
-  const mid = graph.nodes.get(code).depth;
   const k = courses[code];
-  const cols = depths.map((d, i) => {
-    const list = chain.filter((c) => graph.nodes.get(c).depth === d).sort(byPeriod);
-    const head = d === mid ? "Selected" : d < mid && depths[i - 1] === undefined ? "Builds on"
-      : d > mid && depths[i - 1] === mid ? "Leads to" : "";
-    return `<div class="fcol"><div class="fhead">${head}</div>
-      <div class="fcards" style="--sub:${subCols(list.length)}">${list.map((c) => cardHtml(c, graph.nodes.get(c), true)).join("")}</div></div>`;
-  });
   els.focusBody.innerHTML = `
     <header class="fbar">
       <div><div class="fcode">${code} · ${laneTitle(graph.nodes.get(code).kind)}</div><h2>${esc(k.name)}</h2></div>
@@ -242,7 +253,7 @@ function openFocus(code) {
       <button class="close" data-close>Close</button>
     </header>
     ${chain.length === 1 ? `<p class="fempty">No prerequisites or follow-up courses on this map</p>` : ""}
-    <div class="fgraph" id="fgraph">${cols.join("")}<svg class="edges"></svg></div>`;
+    <div class="fgraph" id="fgraph">${chain.map((c) => cardHtml(c, graph.nodes.get(c), true)).join("")}<svg class="edges"></svg></div>`;
   els.tip.hidden = true;
   if (!els.focus.open) {
     els.focus.append(els.tip); // the tooltip must sit in the dialog to appear above it
@@ -250,11 +261,110 @@ function openFocus(code) {
   }
   applyPeriods();
   const g = $("fgraph");
+  layoutFocus(g, code, chain, onChain(up, down), up);
   g.querySelector(`.card[data-code="${code}"]`).classList.add("focus");
-  g.querySelector(".edges").innerHTML = paths(g, onChain(up, down));
-  for (const p of g.querySelectorAll(".edges path")) p.classList.add("on");
-  g.querySelector(`.card[data-code="${code}"]`).focus({ preventScroll: true });
+  const selected = g.querySelector(`.card[data-code="${code}"]`);
+  selected.focus({ preventScroll: true });
+  selected.scrollIntoView({ block: "center", inline: "center" });
   els.board.querySelector(`.card[data-code="${code}"]`)?.scrollIntoView({ block: "center", inline: "center" });
+}
+
+// Layered layout: a line that skips columns gets a reserved lane in every column it crosses,
+// placed between cards, so it never runs behind one. Barycentre sweeps reduce crossings.
+function layoutFocus(g, code, chain, keep, up) {
+  const inChain = new Set(chain);
+  const depths = [...new Set(chain.map((c) => graph.nodes.get(c).depth))].sort((a, b) => a - b);
+  const layerOf = (c) => depths.indexOf(graph.nodes.get(c).depth);
+  const layers = depths.map(() => []);
+  for (const c of [...chain].sort(byPeriod)) layers[layerOf(c)].push(c);
+
+  const edges = [], nbr = new Map(chain.map((c) => [c, { prev: [], next: [] }]));
+  for (const c of chain) {
+    for (const q of graph.preds.get(c)) {
+      if (!inChain.has(q) || !keep(q, c)) continue;
+      // Lines share a lane with others from the same course (right side) or into the same course
+      // (left side), so a fan-out reads as one trunk with branches.
+      const owner = up.has(c) ? `<${c}` : `>${q}`;
+      const route = [q];
+      for (let l = layerOf(q) + 1; l < layerOf(c); l++) {
+        const v = `${owner}@${l}`;
+        if (!nbr.has(v)) { layers[l].push(v); nbr.set(v, { prev: [], next: [] }); }
+        route.push(v);
+      }
+      route.push(c);
+      for (let i = 1; i < route.length; i++) {
+        const a = nbr.get(route[i - 1]), b = nbr.get(route[i]);
+        if (!b.prev.includes(route[i - 1])) b.prev.push(route[i - 1]);
+        if (!a.next.includes(route[i])) a.next.push(route[i]);
+      }
+      edges.push({ q, c, route });
+    }
+  }
+
+  const pos = new Map();
+  const index = () => layers.forEach((layer) => layer.forEach((n, i) => pos.set(n, i)));
+  const sweep = (l, side) => {
+    const bary = (n) => {
+      const ns = nbr.get(n)[side];
+      return ns.length ? ns.reduce((s, m) => s + pos.get(m), 0) / ns.length : pos.get(n);
+    };
+    layers[l].sort((a, b) => bary(a) - bary(b));
+    layers[l].forEach((n, i) => pos.set(n, i));
+  };
+  index();
+  for (let it = 0; it < 6; it++) {
+    for (let l = 1; l < layers.length; l++) sweep(l, "prev");
+    for (let l = layers.length - 2; l >= 0; l--) sweep(l, "next");
+  }
+
+  // Place cards; lanes take a thin slot in the column's stack.
+  const cardW = g.querySelector(".card").offsetWidth;
+  const h = (n) => (inChain.has(n) ? g.querySelector(`.card[data-code="${n}"]`).offsetHeight : F.lane);
+  const gapAfter = (layer, i) => (i === layer.length - 1 ? 0 : inChain.has(layer[i]) || inChain.has(layer[i + 1]) ? F.gap : F.laneGap);
+  const colH = layers.map((layer) => layer.reduce((s, n, i) => s + h(n) + gapAfter(layer, i), 0));
+  const maxH = Math.max(...colH);
+  const box = new Map();
+  layers.forEach((layer, l) => {
+    let y = F.top + (maxH - colH[l]) / 2;
+    const x = l * (cardW + F.colGap);
+    layer.forEach((n, i) => {
+      box.set(n, { x, y, h: h(n) });
+      if (inChain.has(n)) Object.assign(g.querySelector(`.card[data-code="${n}"]`).style, { left: `${x}px`, top: `${y}px` });
+      y += h(n) + gapAfter(layer, i);
+    });
+  });
+  const width = layers.length * cardW + (layers.length - 1) * F.colGap;
+  Object.assign(g.style, { width: `${width}px`, height: `${F.top + maxH}px` });
+
+  // Column labels.
+  const mid = layerOf(code);
+  g.insertAdjacentHTML("afterbegin", [[0, "Builds on"], [mid, "Selected"], [mid + 1, "Leads to"]]
+    .filter(([l], i) => l < layers.length && (i === 1 || l !== mid))
+    .map(([l, t]) => `<div class="fhead" style="left:${l * (cardW + F.colGap)}px">${t}</div>`).join(""));
+
+  // Spread line ends along each card's side, ordered by where the line comes from.
+  const centre = (n) => box.get(n).y + box.get(n).h / 2;
+  const ports = (n, others) => {
+    const b = box.get(n), sorted = [...others].sort((a, c) => centre(a) - centre(c));
+    return new Map(sorted.map((o, i) => [o, b.y + b.h * (0.3 + (0.4 * (i + 1)) / (sorted.length + 1))]));
+  };
+  const outPorts = new Map(chain.map((c) => [c, ports(c, nbr.get(c).next)]));
+  const inPorts = new Map(chain.map((c) => [c, ports(c, nbr.get(c).prev)]));
+
+  let svg = "";
+  for (const { q, c, route } of edges) {
+    const pts = [[box.get(q).x + cardW, outPorts.get(q).get(route[1])]];
+    for (const v of route.slice(1, -1)) {
+      const b = box.get(v), y = b.y + F.lane / 2;
+      pts.push([b.x, y], [b.x + cardW, y]);
+    }
+    pts.push([box.get(c).x, inPorts.get(c).get(route[route.length - 2])]);
+    svg += edgePath(q, c, curve(pts));
+  }
+  const s = g.querySelector(".edges");
+  s.setAttribute("width", width);
+  s.setAttribute("height", F.top + maxH);
+  s.innerHTML = svg;
 }
 
 els.focus.addEventListener("close", () => {
@@ -268,8 +378,17 @@ els.focus.addEventListener("click", (e) => {
   if (card) return card.dataset.code === state.focus ? els.focus.close() : openFocus(card.dataset.code);
   if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) els.focus.close();
 });
-els.focus.addEventListener("mouseover", (e) => { const c = e.target.closest(".card"); if (c) showTip(c); });
-els.focus.addEventListener("mouseout", (e) => { if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) els.tip.hidden = true; });
+// Hovering a card in the focus view lights its own lines and fades the rest.
+const light = (code) => {
+  const g = $("fgraph");
+  if (!g) return;
+  g.classList.toggle("hot", !!code);
+  for (const p of g.querySelectorAll(".edges path")) p.classList.toggle("lit", p.dataset.from === code || p.dataset.to === code);
+};
+els.focus.addEventListener("mouseover", (e) => { const c = e.target.closest(".card"); if (c) { showTip(c); light(c.dataset.code); } });
+els.focus.addEventListener("mouseout", (e) => {
+  if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) { els.tip.hidden = true; light(null); }
+});
 els.focus.addEventListener("keydown", (e) => {
   const card = e.target.closest(".card");
   if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); card.click(); }

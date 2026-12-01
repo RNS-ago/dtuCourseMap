@@ -112,7 +112,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .lanehead {
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: 3;
   padding: 16px 16px 16px 24px;
   background: var(--bg);
   border-top: 1px solid var(--line);
@@ -131,10 +131,13 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .empty { color: var(--muted); font-size: 12px; padding: 4px 0; }
 
 .edges { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: visible; }
-/* Edges show only along a traced chain; the columns already carry the order. */
-.edges path { fill: none; stroke: transparent; stroke-width: 1.5; }
+/* Edges show only along a traced chain; the columns already carry the order.
+   While tracing they sit above the cards, with a halo so they read where they cross one. */
+.edges path { fill: none; stroke: transparent; stroke-width: 1.5; transition: opacity 120ms var(--ease); }
 .edges path.rec { stroke-dasharray: 4 3; }
-.edges path.on { stroke: var(--accent); }
+.edges path.line.on { stroke: var(--accent); }
+.edges path.halo.on { stroke: var(--surface); stroke-width: 5; }
+.tracing .edges { z-index: 2; }
 
 /* Card */
 .card {
@@ -260,16 +263,12 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 }
 .close:hover { background: var(--sunk); }
 .fempty { margin: 0 0 16px; color: var(--muted); }
-.fgraph { position: relative; display: flex; gap: 40px; }
-.fcol { display: grid; grid-template-rows: auto 1fr; gap: 8px; }
-.fhead { height: 16px; color: var(--muted); font-size: 12px; }
-.fcards {
-  display: grid;
-  grid-template-columns: repeat(var(--sub, 1), var(--card-w));
-  align-content: center;
-  gap: 8px;
-}
-.fgraph .edges path { stroke: var(--accent); }
+.fgraph { position: relative; --card-w: 184px; }
+.fgraph .card { position: absolute; }
+.fhead { position: absolute; top: 0; color: var(--muted); font-size: 12px; }
+.fgraph .edges path.line { stroke: var(--accent); }
+.fgraph.hot .edges path.line:not(.lit) { opacity: 0.18; }
+.fgraph .edges path.lit { stroke-width: 2.5; }
 
 @media (prefers-reduced-motion: reduce) {
   .focus-view[open] .fpanel { animation: none; }
