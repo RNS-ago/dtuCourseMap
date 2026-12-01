@@ -694,20 +694,24 @@ els.focus.addEventListener("keydown", (e) => {
 });
 $("focus-scroll").addEventListener("scroll", () => { els.tip.hidden = true; }, { passive: true });
 
-// Theme: empty means follow the system setting.
-els.theme.value = localStorage.getItem("dtu-course-map-theme") || "";
-els.theme.addEventListener("change", () => {
-  const t = els.theme.value;
-  t ? localStorage.setItem("dtu-course-map-theme", t) : localStorage.removeItem("dtu-course-map-theme");
-  t ? (document.documentElement.dataset.theme = t) : delete document.documentElement.dataset.theme;
+// Theme: follows the system setting until the button picks light or dark, which is then saved.
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.theme || (systemDark.matches ? "dark" : "light")) === "dark";
+const showTheme = () => els.theme.setAttribute("aria-pressed", isDark());
+showTheme();
+systemDark.addEventListener("change", showTheme);
+els.theme.addEventListener("click", () => {
+  const theme = isDark() ? "light" : "dark";
+  localStorage.setItem("dtu-course-map-theme", theme);
+  document.documentElement.dataset.theme = theme;
+  showTheme();
 });
 
-// Language: empty means follow the browser. Switching reloads the page, which then renders in the new language.
+// Language: shows the one in use, from the browser until one is picked. Switching saves it and reloads the page.
 els.lang = $("lang");
-els.lang.value = localStorage.getItem("dtu-course-map-lang") || "";
+els.lang.value = LANG;
 els.lang.addEventListener("change", () => {
-  const l = els.lang.value;
-  l ? localStorage.setItem("dtu-course-map-lang", l) : localStorage.removeItem("dtu-course-map-lang");
+  localStorage.setItem("dtu-course-map-lang", els.lang.value);
   location.reload();
 });
 

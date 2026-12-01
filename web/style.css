@@ -60,7 +60,23 @@ select, input[type="text"], input:not([type]) {
   font: inherit;
 }
 #programme { width: 280px; }
-.theme { margin-left: auto; }
+.lang { margin-left: auto; width: auto; }
+/* Theme toggle: the moon switches to dark, the sun back to light */
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.theme-toggle:hover { color: var(--text); }
+.theme-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.theme-toggle[aria-pressed="true"] .moon, .theme-toggle[aria-pressed="false"] .sun { display: none; }
 /* My courses is the bar's one primary action: filled with the accent */
 .mine-open {
   display: inline-flex;
