@@ -644,7 +644,7 @@ function renderMine() {
     const g = group(c);
     if (g !== last) {
       const ects = codes.filter((x) => group(x) === g).reduce((n, x) => n + (courses[x]?.ects || 0), 0);
-      rows += `<tr class="ghead"><th colspan="8">${esc(g)} <span class="meta">${ects} ECTS</span></th></tr>`;
+      rows += `<tr class="ghead"><th colspan="8">${esc(g)} <span class="meta">${ects} ECTS</span><button class="openlink gclear" data-clear-group="${esc(g)}">clear</button></th></tr>`;
       last = g;
     }
     const k = courses[c] || {};
@@ -744,6 +744,16 @@ $("mine-clear").addEventListener("click", () => {
 });
 els.mine.addEventListener("click", (e) => {
   if (e.target === els.mine || e.target.closest("[data-close]")) return els.mine.close();
+  const clear = e.target.closest("[data-clear-group]");
+  if (clear) {
+    const g = clear.dataset.clearGroup, codes = mineSorted().filter((c) => ORDERS[els.mineOrder.value].group(c) === g);
+    if (!confirm(`Remove all ${codes.length} ${codes.length === 1 ? "course" : "courses"} in ${g} from My courses? This can't be undone.`)) return;
+    for (const c of codes) { delete state.status[c]; delete state.term[c]; }
+    save();
+    render();
+    if (state.focus) openFocus(state.focus);
+    return renderMine();
+  }
   const remove = e.target.closest("[data-remove-mark]");
   if (remove) return setStatus(remove.closest("tr").dataset.code, null);
   const open = e.target.closest("[data-open]");

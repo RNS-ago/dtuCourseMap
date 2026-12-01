@@ -361,6 +361,8 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .mine-table tr[data-st] td:first-child { box-shadow: inset 3px 0 0 var(--text-2); }
 .mine-table tr[data-st="done"] td:first-child { box-shadow: inset 3px 0 0 var(--spring); }
 .mine-table tr[data-st="taking"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.mine-table .gclear { float: right; color: var(--muted); font-size: 12px; font-weight: 400; }
+.mine-table .gclear:hover { color: var(--text); }
 .mine-table .cat { color: var(--muted); font-size: 11px; }
 .mine-table .warn { color: var(--accent); }
 .row-remove {
@@ -377,6 +379,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }
 .row-remove:hover { background: var(--sunk); color: var(--text); }
+.sbar .sclose { align-self: start; margin: -4px -8px 0 0; }
 .openlink { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .openlink:hover { text-decoration: underline; }
 .mine-open .num {
