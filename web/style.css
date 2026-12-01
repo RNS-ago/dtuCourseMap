@@ -1,22 +1,26 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f4f4f3, #141416);
-  --surface: light-dark(#ffffff, #1c1c1f);
-  --sunk: light-dark(#ebebea, #26262a);
-  --line: light-dark(rgba(24, 24, 27, 0.09), rgba(255, 255, 255, 0.08));
-  --line-strong: light-dark(rgba(24, 24, 27, 0.18), rgba(255, 255, 255, 0.16));
-  --text: light-dark(#1c1c1f, #ececee);
-  --text-2: light-dark(#55565c, #a8a9af);
-  --muted: light-dark(#8b8c92, #7c7d84);
-  --dtu-red: #990000; /* DTU corporate red */
-  --accent: light-dark(var(--dtu-red), #e86a62); /* lifted on dark so red lines and text stay readable */
-  --taking: light-dark(#8f6c00, #e0b83c); /* yellow, so it never reads as the red focus and prerequisite lines */
-  --autumn: light-dark(#b8742a, #d49b55);
-  --spring: light-dark(#4b8a55, #72b07c);
-  --january: light-dark(#4f78ad, #7ea2d6);
-  --summer: light-dark(#2f8f8c, #5bb5b1);
-  --shadow: light-dark(rgba(24, 24, 27, 0.1), rgba(0, 0, 0, 0.45));
-  --veil: light-dark(rgba(244, 244, 243, 0.55), rgba(20, 20, 22, 0.6));
+  /* OKLCH: each colour keeps its hue across themes. Light gets more chroma than dark,
+     since the same chroma looks washed out on a light page and loud on a dark one.
+     Neutrals share one faint cool tint (hue 286) instead of pure grey. */
+  --bg: light-dark(oklch(96.7% 0.004 286), oklch(19.2% 0.004 286));
+  --surface: light-dark(oklch(100% 0 0), oklch(22.8% 0.006 286));
+  --sunk: light-dark(oklch(94% 0.004 286), oklch(27% 0.007 286));
+  --line: light-dark(oklch(21% 0.006 286 / 0.09), oklch(100% 0 0 / 0.08));
+  --line-strong: light-dark(oklch(21% 0.006 286 / 0.18), oklch(100% 0 0 / 0.16));
+  --text: light-dark(oklch(22.8% 0.006 286), oklch(94.4% 0.003 286));
+  --text-2: light-dark(oklch(45.4% 0.01 286), oklch(73.6% 0.009 286));
+  --muted: light-dark(oklch(64.1% 0.009 286), oklch(59.1% 0.01 286));
+  --dtu-red: oklch(42.9% 0.176 29.2); /* DTU corporate red, #990000 */
+  --accent: light-dark(var(--dtu-red), oklch(68% 0.16 27)); /* lifted on dark so red lines and text stay readable */
+  --taking: light-dark(oklch(62% 0.126 78), oklch(79.7% 0.143 78)); /* amber, so it never reads as the red focus and prerequisite lines */
+  /* Seasons: one lightness per theme so no season looks louder; summer's chroma is capped by the sRGB gamut */
+  --autumn: light-dark(oklch(58% 0.13 62), oklch(73% 0.105 62));
+  --spring: light-dark(oklch(58% 0.14 148), oklch(73% 0.095 148));
+  --january: light-dark(oklch(58% 0.14 256), oklch(73% 0.085 256));
+  --summer: light-dark(oklch(58% 0.095 192), oklch(73% 0.085 192));
+  --shadow: light-dark(oklch(21% 0.006 286 / 0.1), oklch(0% 0 0 / 0.45));
+  --veil: light-dark(oklch(96.7% 0.004 286 / 0.55), oklch(19.2% 0.004 286 / 0.6));
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --card-w: 208px;
@@ -87,13 +91,13 @@ select, input[type="text"], input:not([type]) {
   border: 0;
   border-radius: 8px;
   background: var(--dtu-red);
-  color: #ffffff;
+  color: white;
   font: inherit;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 120ms var(--ease), transform 120ms var(--ease);
 }
-.mine-open:hover { background: #c41e1e; } /* lighter DTU red; white text still passes contrast */
+.mine-open:hover { background: oklch(52.7% 0.199 29.2); } /* lighter DTU red; white text still passes contrast */
 .mine-open:active { transform: scale(0.97); }
 select:focus-visible, input:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent);
@@ -393,7 +397,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   background: var(--bg);
   color: inherit;
 }
-.sheet::backdrop { background: rgba(0, 0, 0, 0.25); }
+.sheet::backdrop { background: oklch(0% 0 0 / 0.25); }
 .sheet[open] { display: flex; flex-direction: column; }
 .sbar { display: flex; align-items: end; gap: 16px; padding: 20px 24px 16px; border-bottom: 1px solid var(--line); }
 .sbar > div:first-child { margin-right: auto; }
@@ -433,7 +437,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .openlink { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .openlink:hover { text-decoration: underline; }
 .mine-open .num {
-  color: rgba(255, 255, 255, 0.72);
+  color: oklch(100% 0 0 / 0.72);
   font-family: var(--mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
