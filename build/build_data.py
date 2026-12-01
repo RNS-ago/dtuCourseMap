@@ -4,6 +4,7 @@ Sources:
 - Course facts, ratings and grades: course_df.csv from
   github.com/JonatanRasmussen/dtu-course-browser (scraped from kurser.dtu.dk).
 - Programme curricula: MSc programme specifications on student.dtu.dk.
+- Course responsibles' contacts: each course's public info page on kurser.dtu.dk.
 
 Downloads are cached in .cache/; delete it to refetch. Standard library only.
 """
@@ -13,7 +14,11 @@ import html
 import io
 import json
 import re
+import threading
+import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from http.cookiejar import CookieJar
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -22,6 +27,16 @@ COURSES_URL = "https://raw.githubusercontent.com/JonatanRasmussen/dtu-course-bro
 STUDENT = "https://student.dtu.dk"
 MSC_INDEX = STUDENT + "/en/programme-specifications/master-of-science-in-engineering"
 CODE = r"[0-9A-Z]{5}"
+INFO_URL = "https://kurser.dtu.dk/course/{}/info?lang=en-GB"
+INFO_WORKERS = 8  # kurser.dtu.dk is a shared service, keep this modest
+_local = threading.local()
+
+
+def kurser():
+    """One cookie session per thread: kurser.dtu.dk serializes requests that share a session cookie."""
+    if not hasattr(_local, "opener"):
+        _local.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+    return _local.opener
 
 
 def fetch(url, name):
@@ -32,6 +47,23 @@ def fetch(url, name):
         with urllib.request.urlopen(req, timeout=60) as r:
             path.write_bytes(r.read())
     return path.read_bytes().decode("utf-8", errors="replace")
+
+
+def fetch_info(code):
+    """A course's info page, or "" if it can't be had. The first visit only gets a reload stub that sets a cookie."""
+    path = CACHE / f"info_{code}.html"
+    if not path.exists():
+        try:
+            for _ in range(2):
+                req = urllib.request.Request(INFO_URL.format(code), headers={"User-Agent": "Mozilla/5.0"})
+                with kurser().open(req, timeout=30) as r:
+                    page = r.read()
+                if b"loginFrame" not in page:
+                    path.write_bytes(page)
+                    break
+        except (urllib.error.URLError, TimeoutError):
+            pass  # not cached, so the next build retries
+    return path.read_bytes().decode("utf-8", errors="replace") if path.exists() else ""
 
 
 def text(fragment):
@@ -77,7 +109,65 @@ def load_courses():
             "pre": mandatory,
             "rec": [c for c in recommended if c != code],
         }
+        if r["HOME_PAGE"].startswith(("https://", "http://")):
+            courses[code]["home"] = r["HOME_PAGE"]
     return courses
+
+
+def prose(value):
+    """Scraped HTML field to plain text with line breaks; "" for the scrape's empty markers."""
+    if value in ("None", "NO_DATA", "No data"):
+        return ""
+    value = re.sub(r"<br\s*/?>|</li>|</p>", "\n", value, flags=re.I)
+    value = html.unescape(re.sub(r"<[^>]+>", "", value)).replace("\u200b", "")
+    return "\n".join(re.sub(r"\s+", " ", line).strip() for line in value.split("\n") if line.strip())
+
+
+def parse_staff(page):
+    """Course responsibles from an info page: name, title and office lines, phone, email, photo."""
+    staff = []
+    for block in page.split('<div class="row" style="margin:20px">')[1:]:
+        name = re.search(r"<b>(.*?)</b>", block, re.S)
+        if not name:
+            continue
+        paras = re.findall(r"<p>(.*?)</p>", block, re.S)
+        phone = re.search(r"Phone:\s*([\d +]+?)\s*<", block)
+        email = re.search(r"Email:\s*([\w.+-]+@[\w.-]+\.\w+)", block)
+        photo = re.search(r'<img src="(https://[^"]+)"', block)
+        person = {
+            "name": text(name.group(1)),
+            "lines": [text(p) for p in paras if not re.search(r"Phone:|Email:", p) and text(p)],
+            "phone": phone.group(1).strip() if phone else "",
+            "email": email.group(1) if email else "",
+            "photo": html.unescape(photo.group(1)) if photo else "",
+        }
+        staff.append({k: v for k, v in person.items() if v})
+    return staff
+
+
+def load_details():
+    """Long texts for the focus view, kept out of data.js so the map loads fast."""
+    rows = list(csv.DictReader(io.StringIO(fetch(COURSES_URL, "course_df.csv"))))
+    CACHE.mkdir(exist_ok=True)
+    with ThreadPoolExecutor(INFO_WORKERS) as pool:
+        pages = dict(zip((r["COURSE"] for r in rows), pool.map(fetch_info, (r["COURSE"] for r in rows))))
+    details, missing = {}, 0
+    for r in rows:
+        staff = parse_staff(pages[r["COURSE"]])
+        if not staff:  # page unavailable: fall back to the names in the CSV
+            missing += 1
+            names = [r["MAIN_RESPONSIBLE_NAME"]] + [r[f"CO_RESPONSIBLE_{i}_NAME"] for i in range(1, 5)]
+            staff = [{"name": n} for n in names if prose(n)]
+        d = {
+            "staff": staff,
+            "about": prose(r["COURSE_DESCRIPTION"]),
+            "goals": prose(r["LEARNING_OBJECTIVES"]),
+            "content": prose(r["COURSE_CONTENT"]),
+        }
+        details[r["COURSE"]] = {k: v for k, v in d.items() if v}
+    if missing:
+        print(f"No responsibles on kurser.dtu.dk for {missing} courses; using names from the CSV")
+    return details
 
 
 def sub_kind(line):
@@ -165,6 +255,8 @@ def main():
     out = {"programmes": programmes, "courses": courses}
     js = "window.DATA = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
     (ROOT.parent / "web" / "data.js").write_text(js, encoding="utf-8")
+    details = "window.DETAILS = " + json.dumps(load_details(), ensure_ascii=False, separators=(",", ":")) + ";\n"
+    (ROOT.parent / "web" / "details.js").write_text(details, encoding="utf-8")
     print(f"{len(programmes)} programmes, {len(courses)} courses, {len(js) // 1024} KB")
     if skipped:
         print("No curriculum table found:", ", ".join(skipped))

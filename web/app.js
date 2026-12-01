@@ -345,6 +345,39 @@ function hideTip() {
 // Focus view: the course in the middle, what it builds on to the left, what it leads to on the right.
 const F = { colGap: 64, gap: 12, laneGap: 4, lane: 8, top: 28 }; // lane: height reserved for a line passing a column
 
+// Long course texts and contacts live in details.js, loaded the first time someone opens one of their tabs.
+let tab = "map", detailsLoad = null;
+const loadDetails = () => (detailsLoad ??= new Promise((ok, fail) => {
+  const s = document.createElement("script");
+  s.src = "details.js";
+  s.onload = ok;
+  s.onerror = () => { detailsLoad = null; s.remove(); fail(); }; // allow a retry on the next open
+  document.head.append(s);
+}));
+
+const part = (label, text) => (text ? `<h3>${label}</h3><p>${esc(text)}</p>` : "");
+const person = (p) => `<div class="person">
+  ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : `<div class="nophoto"></div>`}
+  <div>
+    <h3>${esc(p.name)}</h3>${(p.lines || []).map((l) => `<p>${esc(l)}</p>`).join("")}
+    ${p.email ? `<p><a class="link" href="mailto:${esc(p.email)}">${esc(p.email)}</a></p>` : ""}
+    ${p.phone ? `<p>Phone <span class="num">${esc(p.phone)}</span></p>` : ""}
+  </div>
+</div>`;
+const PANELS = {
+  details: (d) => `${part("Description", d.about)}${part("Learning objectives", d.goals)}${part("Content", d.content)}`,
+  staff: (d) => (d.staff?.length ? d.staff.map(person).join("") : `<p class="fempty">No responsibles listed</p>`),
+};
+
+function fillTab(name, code) {
+  const body = $(`f${name}`);
+  if (!window.DETAILS) body.innerHTML = `<p class="fempty">Loading…</p>`;
+  return loadDetails().then(() => {
+    const d = window.DETAILS[code];
+    body.innerHTML = d ? PANELS[name](d) : `<p class="fempty">No details for this course</p>`;
+  }, () => { body.innerHTML = `<p class="fempty">Could not load course details</p>`; });
+}
+
 function openFocus(code) {
   state.focus = code;
   const up = walk(code, graph.preds), down = walk(code, graph.succs);
@@ -353,13 +386,25 @@ function openFocus(code) {
   els.focusBody.innerHTML = `
     <header class="fbar">
       <div><div class="fcode">${code} · ${fullTitle(graph.nodes.get(code).kind)}</div><h2>${esc(k.name)}</h2></div>
-      <a class="link" href="https://kurser.dtu.dk/course/${code}" target="_blank" rel="noopener">Open on kurser.dtu.dk</a>
       <div class="chips" role="group" aria-label="My status">${Object.entries(STATUSES).map(([st, label]) =>
         `<button class="chip" data-status="${st}" aria-pressed="${state.status[code] === st}">${label}</button>`).join("")}</div>
-      <button class="close" data-close>Close</button>
+      <button class="row-remove fclose" data-close aria-label="Close">×</button>
     </header>
-    ${chain.length === 1 ? `<p class="fempty">No prerequisites or follow-up courses on this map</p>` : ""}
-    <div class="fgraph" id="fgraph">${chain.map((c) => cardHtml(c, graph.nodes.get(c), true)).join("")}<svg class="edges"></svg></div>`;
+    <div class="ftabs">
+      <div role="tablist" aria-label="Course view">
+        <button role="tab" id="tab-map" data-tab="map" aria-controls="fmap">Map</button>
+        <button role="tab" id="tab-details" data-tab="details" aria-controls="fdetails">Course details</button>
+        <button role="tab" id="tab-staff" data-tab="staff" aria-controls="fstaff">Responsibles</button>
+      </div>
+      ${[[k.home, "Home page"], [`https://kurser.dtu.dk/course/${code}`, "kurser.dtu.dk"]].filter(([url]) => url).map(([url, label]) =>
+        `<a href="${esc(url)}" target="_blank" rel="noopener">${label} <span aria-hidden="true">↗</span><span class="sr">(opens in a new tab)</span></a>`).join("")}
+    </div>
+    <div role="tabpanel" id="fmap" aria-labelledby="tab-map">
+      ${chain.length === 1 ? `<p class="fempty">No prerequisites or follow-up courses on this map</p>` : ""}
+      <div class="fgraph" id="fgraph">${chain.map((c) => cardHtml(c, graph.nodes.get(c), true)).join("")}<svg class="edges"></svg></div>
+    </div>
+    <div role="tabpanel" class="finfo" id="fdetails" aria-labelledby="tab-details"></div>
+    <div role="tabpanel" class="fstaff" id="fstaff" aria-labelledby="tab-staff"></div>`;
   els.tip.hidden = true;
   if (!els.focus.open) {
     els.focus.append(els.tip); // the tooltip must sit in the dialog to appear above it
@@ -373,6 +418,30 @@ function openFocus(code) {
   selected.focus({ preventScroll: true });
   selected.scrollIntoView({ block: "center", inline: "center" });
   els.board.querySelector(`.card[data-code="${code}"]`)?.scrollIntoView({ block: "center", inline: "center" });
+  showTab(tab); // after the layout, which needs the map visible to measure cards
+}
+
+function showTab(name) {
+  tab = name;
+  for (const t of els.focusBody.querySelectorAll("[role=tab]")) {
+    const on = t.dataset.tab === name;
+    t.setAttribute("aria-selected", on);
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !on;
+  }
+  if (name !== "map") { $(`tab-${name}`).focus({ preventScroll: true }); return fillTab(name, state.focus); }
+}
+
+// Switch tabs and ease the panel from its old size to the new one.
+async function switchTab(name) {
+  const p = els.focusBody, a = p.getBoundingClientRect();
+  await showTab(name);
+  const b = p.getBoundingClientRect();
+  if ((a.width === b.width && a.height === b.height) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  p.animate([
+    { width: `${a.width}px`, height: `${a.height}px`, overflow: "hidden" },
+    { width: `${b.width}px`, height: `${b.height}px`, overflow: "hidden" },
+  ], { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" });
 }
 
 // Layered layout: a line that skips columns gets a reserved lane in every column it crosses,
@@ -480,6 +549,8 @@ els.focus.addEventListener("close", () => {
   trace(null);
 });
 els.focus.addEventListener("click", (e) => {
+  const pick = e.target.closest("[data-tab]");
+  if (pick) return switchTab(pick.dataset.tab);
   const set = e.target.closest("[data-status]");
   if (set) return setStatus(state.focus, set.dataset.status);
   const card = e.target.closest(".card");
@@ -504,6 +575,12 @@ els.focus.addEventListener("mouseout", (e) => {
 els.focus.addEventListener("keydown", (e) => {
   const card = e.target.closest(".card");
   if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); card.click(); }
+  // Arrow keys move between the tabs, as in the ARIA tabs pattern.
+  if (e.target.matches("[role=tab]") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    const names = [...els.focusBody.querySelectorAll("[role=tab]")].map((t) => t.dataset.tab);
+    switchTab(names[(names.indexOf(tab) + (e.key === "ArrowRight" ? 1 : -1) + names.length) % names.length]);
+    $(`tab-${tab}`).focus(); // showTab sets tab synchronously
+  }
 });
 $("focus-scroll").addEventListener("scroll", () => { els.tip.hidden = true; }, { passive: true });
 

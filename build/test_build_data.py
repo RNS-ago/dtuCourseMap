@@ -1,6 +1,6 @@
 """Run with: python3 test_build_data.py"""
 
-from build_data import codes, parse_programme
+from build_data import codes, parse_programme, parse_staff, prose
 
 
 def row(code):
@@ -42,4 +42,21 @@ assert groups["12100"]["ects"] == 5 and groups["12100"]["slot"] == "Autumn E1A (
 assert parse_programme("<h2>No curriculum here</h2>") is None
 # Letter course codes count; tool names of the same length do not.
 assert codes("01005 or KU011, 23F11 and 41B2A; uses BLAST, HAWC2, MAPLE") == ["01005", "23F11", "41B2A", "KU011"]
+# Scraped HTML becomes plain lines; the scrape's empty markers become "".
+assert prose("A &amp; B<br />- one<br/>- <a href='x'>two</a>\u200b") == "A & B\n- one\n- two"
+assert prose("NO_DATA") == "" and prose("None") == ""
+# Responsibles from a kurser.dtu.dk info page; missing fields are left out.
+INFO = (
+    '<div class="bar">Course reponsibles</div>'
+    '<div class="row" style="margin:20px"><div class="col-md-6"><b>Ann Ex</b><p>Professor</p>'
+    "<p>Department of Physics building 309, room 1</p><p>Phone: 45251234<br />Email: anex@dtu.dk<br /></p></div>"
+    '<div class="col-md-6"><img src="https://www.dtubasen.dtu.dk/showimage.aspx?id=1&amp;x=2" /></div></div>'
+    '<div class="row" style="margin:20px"><div class="col-md-6"><b>Bo Why</b><p></p></div></div>'
+)
+assert parse_staff(INFO) == [
+    {"name": "Ann Ex", "lines": ["Professor", "Department of Physics building 309, room 1"], "phone": "45251234",
+     "email": "anex@dtu.dk", "photo": "https://www.dtubasen.dtu.dk/showimage.aspx?id=1&x=2"},
+    {"name": "Bo Why"},
+], parse_staff(INFO)
+assert parse_staff("<html>no responsibles</html>") == []
 print("ok")

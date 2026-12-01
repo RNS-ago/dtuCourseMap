@@ -10,6 +10,7 @@
   --muted: light-dark(#8b8c92, #7c7d84);
   --dtu-red: #990000; /* DTU corporate red */
   --accent: light-dark(var(--dtu-red), #e86a62); /* lifted on dark so red lines and text stay readable */
+  --taking: light-dark(#8f6c00, #e0b83c); /* yellow, so it never reads as the red focus and prerequisite lines */
   --autumn: light-dark(#b8742a, #d49b55);
   --spring: light-dark(#4b8a55, #72b07c);
   --january: light-dark(#4f78ad, #7ea2d6);
@@ -87,7 +88,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 /* Status swatch: a small copy of the stripe on marked cards */
 .swatch { width: 3px; height: 12px; border-radius: 2px; flex: none; }
 .swatch.done { background: var(--spring); }
-.swatch.taking { background: var(--accent); }
+.swatch.taking { background: var(--taking); }
 .swatch.planned { background: repeating-linear-gradient(var(--text-2) 0 3px, transparent 3px 5px); }
 .swatch.none { width: 8px; height: 8px; border: 1px solid var(--muted); border-radius: 50%; }
 .chip[aria-pressed="true"] .swatch.planned { background: repeating-linear-gradient(var(--surface) 0 3px, transparent 3px 5px); }
@@ -108,6 +109,12 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 }
 .chip:hover { background: var(--sunk); }
 .chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
+/* Status buttons in the focus view: outlined in the status colour, filled on hover or when set. */
+.fbar .chip[data-status] { --c: var(--text-2); border-color: var(--c); color: var(--c); }
+.fbar .chip[data-status="done"] { --c: var(--spring); }
+.fbar .chip[data-status="taking"] { --c: var(--taking); }
+.fbar .chip[data-status="planned"] { border-style: dashed; } /* echoes the striped planned mark on cards */
+.fbar .chip[data-status]:hover, .fbar .chip[data-status][aria-pressed="true"] { background: var(--c); border-style: solid; color: var(--surface); }
 .toggle { display: flex; align-items: center; gap: 8px; height: 32px; color: var(--text-2); cursor: pointer; }
 .toggle input { accent-color: var(--accent); margin: 0; }
 
@@ -270,7 +277,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 }
 .card[data-st="done"] { background: var(--sunk); }
 .card[data-st="done"]::before { background: var(--spring); }
-.card[data-st="taking"]::before { background: var(--accent); }
+.card[data-st="taking"]::before { background: var(--taking); }
 .card[data-st="planned"]::before { background: repeating-linear-gradient(var(--text-2) 0 4px, transparent 4px 7px); }
 .card .facts .st { margin-left: auto; color: var(--text-2); }
 .colhead.corner { padding-left: 24px; }
@@ -305,20 +312,38 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .fbar { display: flex; align-items: end; gap: 24px; margin-bottom: 24px; }
 .fbar h2 { margin: 4px 0 0; font-size: 20px; font-weight: 500; }
 .fcode { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-.fbar .link { margin-left: auto; color: var(--accent); }
-.close {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
+.fbar .chips { margin-left: auto; gap: 8px; }
+.fbar .fclose { align-self: start; margin: -4px -8px 0 0; }
+.fempty { margin: 0 0 16px; color: var(--muted); }
+.ftabs, .ftabs [role=tablist] { display: flex; gap: 4px; }
+.ftabs { margin: -8px 0 24px; border-bottom: 1px solid var(--line); }
+.ftabs button, .ftabs a {
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
   color: var(--text-2);
   font: inherit;
   cursor: pointer;
-  transition: background-color 120ms var(--ease);
 }
-.close:hover { background: var(--sunk); }
-.fempty { margin: 0 0 16px; color: var(--muted); }
+.ftabs a { text-decoration: none; }
+.ftabs button:hover, .ftabs a:hover { color: var(--text); }
+.ftabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+/* Two newspaper columns so the long texts fit the screen with little scrolling. */
+.finfo { width: min(120ch, calc(100vw - 120px)); columns: 2; column-gap: 48px; color: var(--text-2); line-height: 1.5; }
+.finfo h3 { margin: 16px 0 4px; font-size: 13px; font-weight: 600; color: var(--text); break-after: avoid; }
+.finfo > :first-child { margin-top: 0; }
+.finfo p { margin: 0; white-space: pre-line; } /* keeps the scraped line breaks */
+.finfo .link { display: inline-block; margin-top: 16px; color: var(--accent); }
+.fstaff { width: min(120ch, calc(100vw - 120px)); display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px 48px; color: var(--text-2); line-height: 1.5; }
+.fstaff[hidden] { display: none; }
+.person { display: flex; gap: 16px; }
+.person img, .person .nophoto { flex: none; width: 72px; height: 96px; border-radius: 8px; object-fit: cover; background: var(--sunk); }
+.person h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500; color: var(--text); }
+.person p { margin: 0; }
+.person .link { color: var(--accent); }
+@media (max-width: 800px) { .finfo { columns: 1; } }
 .fgraph { position: relative; --card-w: 184px; }
 .fgraph .card { position: absolute; }
 .fhead { position: absolute; top: 0; color: var(--muted); font-size: 12px; }
@@ -360,7 +385,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .mine-table select { height: 28px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .mine-table tr[data-st] td:first-child { box-shadow: inset 3px 0 0 var(--text-2); }
 .mine-table tr[data-st="done"] td:first-child { box-shadow: inset 3px 0 0 var(--spring); }
-.mine-table tr[data-st="taking"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.mine-table tr[data-st="taking"] td:first-child { box-shadow: inset 3px 0 0 var(--taking); }
 .mine-table .gclear { float: right; color: var(--muted); font-size: 12px; font-weight: 400; }
 .mine-table .gclear:hover { color: var(--text); }
 .mine-table .cat { color: var(--muted); font-size: 11px; }
@@ -425,3 +450,4 @@ kbd {
   .lanehead { padding-left: 16px; }
   .lanehead p { display: none; }
 }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* read by screen readers only */
