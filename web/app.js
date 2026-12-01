@@ -1,4 +1,5 @@
 const { programmes, courses } = window.DATA;
+const nameOf = (c) => (LANG === "da" && courses[c]?.nameDa) || courses[c]?.name;
 // A programme's id is its name, prefixed with its level for bachelors, as BSc and BEng share some names.
 for (const p of programmes) p.id = p.level === "MSc" ? p.name : `${p.level} ${p.name}`;
 const EDUCATIONS = { MSc: "MSc (civilingeniør)", BSc: "BSc (civilbachelor)", BEng: "BEng (diplomingeniør)" };
@@ -76,7 +77,7 @@ function buildGraph() {
   // An MSc foundation block holds the Innovation I courses and the sustainability courses.
   const kindOf = (c, g) => (p.level === "MSc" && g.kind === "foundation" && /innovation/i.test(courses[c]?.name || "") ? "innovation1" : g.kind);
   const nodes = new Map(Object.entries(p.courses).map(([c, g]) => [c, { kind: kindOf(c, g), rule: g.rule }]));
-  for (const c of state.added[p.id] || []) if (!nodes.has(c)) nodes.set(c, { kind: "elective", rule: "Added by you", added: true });
+  for (const c of state.added[p.id] || []) if (!nodes.has(c)) nodes.set(c, { kind: "elective", rule: t("Added by you"), added: true });
   if (state.outside) {
     for (const c of [...nodes.keys()]) {
       for (const q of prereqs(c)) if (courses[q] && !nodes.has(q)) nodes.set(q, { kind: "outside", rule: "" });
@@ -130,10 +131,11 @@ function buildGraph() {
 
 
 const lane = (kind) => lanesOf(programme()).find((l) => l.kind === kind);
-const laneTitle = (kind) => (kind === "outside" ? "Outside the programme" : lane(kind).title);
-const fullTitle = (kind) => (lane(kind).group === lane(kind).title || kind === "outside" ? laneTitle(kind) : `${lane(kind).group} · ${lane(kind).title}`);
+const laneTitle = (kind) => t(kind === "outside" ? "Outside the programme" : lane(kind).title);
+const fullTitle = (kind) => (lane(kind).group === lane(kind).title || kind === "outside" ? laneTitle(kind) : `${t(lane(kind).group)} · ${t(lane(kind).title)}`);
 
 const STATUSES = { done: "Done", taking: "Taking", planned: "Planned" };
+const nCourses = (n) => `${n} ${t(n === 1 ? "course" : "courses")}`;
 
 // Semesters per DTU study rules: Autumn runs September to January, Spring runs February to August.
 const TERMS = (() => {
@@ -144,7 +146,7 @@ const TERMS = (() => {
   }
   return out;
 })();
-const termLabel = (t) => TERMS.find(([v]) => v === t)?.[1] || "";
+const termLabel = (term) => vocab(TERMS.find(([v]) => v === term)?.[1] || "");
 
 // The semester running today: September to January is Autumn (January counts with the Autumn before it),
 // February to August is Spring.
@@ -208,20 +210,20 @@ function setStatus(code, st) {
 function progress(codes) {
   const sum = (st) => codes.filter((c) => state.status[c] === st).reduce((n, c) => n + (courses[c]?.ects || 0), 0);
   const parts = Object.keys(STATUSES).map((st) => [st, sum(st)]).filter(([, n]) => n);
-  return parts.map(([st, n], i) => `${n}${i === 0 ? "\u00a0ECTS" : ""}\u00a0${st}`).join(" · "); // wrap only between parts
+  return parts.map(([st, n], i) => `${n}${i === 0 ? "\u00a0ECTS" : ""}\u00a0${t(STATUSES[st]).toLowerCase()}`).join(" · "); // wrap only between parts
 }
 
 function cardHtml(c, node, withGroup = false) {
   const k = courses[c] || {};
-  const dots = periodsOf(c).map((p) => `<span class="dot ${p}" title="${p}"></span>`).join("");
+  const dots = periodsOf(c).map((p) => `<span class="dot ${p}" title="${vocab(p)}"></span>`).join("");
   const slot = [...new Set((k.slots || []).map(shortSlot).filter(Boolean))].join(" ");
-  const facts = [k.ects != null ? `${k.ects} ECTS` : "", k.rating != null ? `rated ${fmt(k.rating)}` : ""].filter(Boolean);
+  const facts = [k.ects != null ? `${k.ects} ECTS` : "", k.rating != null ? t("rated {n}", { n: fmt(k.rating) }) : ""].filter(Boolean);
   const st = state.status[c];
-  if (st) facts.push(`<span class="st">${STATUSES[st]}</span>`);
+  if (st) facts.push(`<span class="st">${t(STATUSES[st])}</span>`);
   return `<div class="card" role="button" tabindex="0" data-code="${c}"${st ? ` data-st="${st}"` : ""}>
     <div class="top"><span class="code">${c}</span>${dots}<span class="slot">${esc(slot)}</span>${
-      node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="Remove ${c}">×</button>` : ""}</div>
-    <div class="name">${esc(k.name || "Unknown course")}</div>
+      node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="${t("Remove {c}", { c })}">×</button>` : ""}</div>
+    <div class="name">${esc(nameOf(c) || t("Unknown course"))}</div>
     <div class="facts">${facts.map((f) => (f.startsWith("<") ? f : `<span>${f}</span>`)).join("")}</div>
     ${withGroup ? `<div class="kind">${laneTitle(node.kind)}</div>` : ""}
   </div>`;
@@ -247,9 +249,9 @@ function browsing() {
 const LEVELS = [...new Set(Object.values(courses).map((k) => k.level).filter(Boolean))].sort();
 const option = (value, label, on) => `<option value="${esc(value)}"${on ? " selected" : ""}>${esc(label)}</option>`;
 const browseHtml = ({ dept, level } = browsing()) => `<div class="browse">
-  <label class="field"><span>List courses from</span><select data-browse="dept">${option("", "No department", !dept)}${
+  <label class="field"><span>${t("List courses from")}</span><select data-browse="dept">${option("", t("No department"), !dept)}${
     DEPTS.map((d) => option(d, d, d === dept)).join("")}</select></label>
-  <label class="field"><span>Level</span><select data-browse="level">${option("", "All levels", !level)}${
+  <label class="field"><span>${t("Level")}</span><select data-browse="level">${option("", t("All levels"), !level)}${
     LEVELS.map((l) => option(l, l, l === level)).join("")}</select></label>
 </div>`;
 
@@ -275,21 +277,21 @@ function render() {
 
   const mine = progress(Object.keys(state.status));
   const n = Object.keys(state.status).length;
-  els.mineOpen.innerHTML = `My courses${n ? ` <span class="num">${n}</span>` : ""}`;
+  els.mineOpen.innerHTML = `${t("My courses")}${n ? ` <span class="num">${n}</span>` : ""}`;
   let html = `<div class="colhead corner">${mine ? `<span class="mine">${mine}</span>` : ""}</div>`;
-  const colName = (d) => (programme.level === "BEng" ? `Semester ${d + 1}` : d === 0 ? "No prerequisites" : `${d} ${d === 1 ? "course" : "courses"} before`);
+  const colName = (d) => (programme.level === "BEng" ? t("Semester {n}", { n: d + 1 }) : d === 0 ? t("No prerequisites") : t(d === 1 ? "{n} course before" : "{n} courses before", { n: d }));
   for (const d of depths) html += `<div class="colhead">${colName(d)}</div>`;
   lanes.forEach((l, li) => {
     const codes = cells[li].flat();
     if (l.group !== lanes[li - 1]?.group && l.group !== l.title && l.kind !== "outside") {
       const groupCodes = lanes.filter((x) => x.group === l.group).flatMap((x) => cells[lanes.indexOf(x)].flat());
       const count = groupCodes.length, done = progress(groupCodes);
-      html += `<div class="grouphead"><div><h2>${l.group}</h2><span class="meta">${count} ${count === 1 ? "course" : "courses"}${done ? ` · ${done}` : ""}</span></div></div>`;
+      html += `<div class="grouphead"><div><h2>${t(l.group)}</h2><span class="meta">${nCourses(count)}${done ? ` · ${done}` : ""}</span></div></div>`;
     }
     const rules = [...new Set(codes.map((c) => nodes.get(c).rule).filter(Boolean))];
-    const note = l.note || (rules.length === 1 ? rules[0] : "");
+    const note = l.note ? t(l.note) : rules.length === 1 ? rules[0] : "";
     const solo = l.group === l.title || l.kind === "outside" ? " solo" : ""; // a lane that is its own category
-    html += `<div class="lanehead${solo}"><h2>${l.title}</h2><div class="meta">${codes.length} ${codes.length === 1 ? "course" : "courses"}</div>${progress(codes) ? `<div class="meta">${progress(codes)}</div>` : ""}${note ? `<p>${esc(note)}</p>` : ""}${l.kind === "elective" ? browseHtml() : ""}</div>`;
+    html += `<div class="lanehead${solo}"><h2>${t(l.title)}</h2><div class="meta">${nCourses(codes.length)}</div>${progress(codes) ? `<div class="meta">${progress(codes)}</div>` : ""}${note ? `<p>${esc(note)}</p>` : ""}${l.kind === "elective" ? browseHtml() : ""}</div>`;
     for (let d = 0; d < cols; d++) {
       const list = cells[li][d].sort(byPeriod);
       html += `<div class="cell${solo}" style="--sub:${sub[d]}">${list.map((c) => cardHtml(c, nodes.get(c))).join("")}</div>`;
@@ -386,7 +388,7 @@ const count = (s, k) => s.split(k).length - 1;
 // A keyword in the name, or two keyword hits in the description, which loads with details.js.
 function onTopic(c, label) {
   const keys = allTopics()[label].toLowerCase().split(",").map((k) => k.trim()).filter(Boolean);
-  const name = (courses[c]?.name || "").toLowerCase();
+  const name = `${courses[c]?.name || ""} ${courses[c]?.nameDa || ""}`.toLowerCase();
   if (keys.some((k) => name.includes(k))) return true;
   const about = (window.DETAILS?.[c]?.about || "").toLowerCase();
   return keys.reduce((n, k) => n + count(about, k), 0) >= 2;
@@ -411,21 +413,21 @@ const refilter = () => (state.hideOff ? render() : applyFilters());
 
 function tipHtml(c) {
   const k = courses[c] || {}, node = graph.nodes.get(c);
-  const row = (label, value) => `<dt>${label}</dt><dd>${value ?? "No data"}</dd>`;
+  const row = (label, value) => `<dt>${t(label)}</dt><dd>${value ?? t("No data")}</dd>`;
   const score = (v) => (v == null ? null : `<span class="num">${v.toFixed(2)}</span> / 5`);
-  const hint = c === state.focus ? "Click again or press Esc to close" : "Click to focus";
-  return `<h3>${esc(k.name || "Unknown course")}</h3>
-    <div class="sub">${c} · ${k.ects ?? "?"} ECTS${k.level ? ` · ${k.level}` : ""}${k.language ? ` · ${esc(k.language)}` : ""}</div>
+  const hint = t(c === state.focus ? "Click again or press Esc to close" : "Click to focus");
+  return `<h3>${esc(nameOf(c) || t("Unknown course"))}</h3>
+    <div class="sub">${c} · ${k.ects ?? "?"} ECTS${k.level ? ` · ${k.level}` : ""}${k.language ? ` · ${esc(vocab(k.language))}` : ""}</div>
     <dl>
-      ${state.status[c] ? row("Status", STATUSES[state.status[c]]) : ""}
-      ${row("Semester", esc(k.period || null))}
-      ${row("Time slot", k.slots?.length ? k.slots.map(esc).join("<br>") : null)}
-      ${row("Rating", k.rating == null ? null : `${score(k.rating)} · <span class="num">${k.votes.toLocaleString("en")}</span> votes`)}
+      ${state.status[c] ? row("Status", t(STATUSES[state.status[c]])) : ""}
+      ${row("Semester", k.period ? esc(vocab(k.period)) : null)}
+      ${row("Time slot", k.slots?.length ? k.slots.map((s) => esc(vocab(s))).join("<br>") : null)}
+      ${row("Rating", k.rating == null ? null : `${score(k.rating)} · <span class="num">${k.votes.toLocaleString(LANG)}</span> ${t("votes")}`)}
       ${row("Learning", score(k.learning))}
-      ${row("Workload", k.workload == null ? null : `${score(k.workload)}, higher is heavier`)}
+      ${row("Workload", k.workload == null ? null : `${score(k.workload)}, ${t("higher is heavier")}`)}
       ${row("Avg grade", k.grade == null ? null : `<span class="num">${fmt(k.grade)}</span>`)}
       ${row("Failed", k.failed == null ? null : `<span class="num">${fmt(k.failed)}</span> %`)}
-      ${k.exam ? row("Exam", esc(k.exam)) : ""}
+      ${k.exam ? row("Exam", esc(vocab(k.exam))) : ""}
     </dl>
     ${node.rule ? `<p class="group">${esc(node.rule)}</p>` : ""}
     <div class="hint">${hint}</div>`;
@@ -450,36 +452,40 @@ function hideTip() {
 const F = { colGap: 64, gap: 12, laneGap: 4, lane: 8, top: 28 }; // lane: height reserved for a line passing a column
 
 // Long course texts and contacts live in details.js, loaded the first time someone opens one of their tabs.
-let tab = "map", detailsLoad = null;
-const loadDetails = () => (detailsLoad ??= new Promise((ok, fail) => {
+// The Danish texts sit in details.da.js, loaded only in Danish, where they replace the English ones they cover.
+let tab = "map";
+const scripts = {};
+const loadScript = (src) => (scripts[src] ??= new Promise((ok, fail) => {
   const s = document.createElement("script");
-  s.src = "details.js";
+  s.src = src;
   s.onload = ok;
-  s.onerror = () => { detailsLoad = null; s.remove(); fail(); }; // allow a retry on the next open
+  s.onerror = () => { delete scripts[src]; s.remove(); fail(); }; // allow a retry on the next open
   document.head.append(s);
 }));
+const loadDetails = () => loadScript("details.js");
+const loadTexts = () => Promise.all([loadDetails(), LANG === "da" && loadScript("details.da.js")]);
 
-const part = (label, text) => (text ? `<h3>${label}</h3><p>${esc(text)}</p>` : "");
+const part = (label, text) => (text ? `<h3>${t(label)}</h3><p>${esc(text)}</p>` : "");
 const person = (p) => `<div class="person">
   ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : `<div class="nophoto"></div>`}
   <div>
     <h3>${esc(p.name)}</h3>${(p.lines || []).map((l) => `<p>${esc(l)}</p>`).join("")}
     ${p.email ? `<p><a class="link" href="mailto:${esc(p.email)}">${esc(p.email)}</a></p>` : ""}
-    ${p.phone ? `<p>Phone <span class="num">${esc(p.phone)}</span></p>` : ""}
+    ${p.phone ? `<p>${t("Phone")} <span class="num">${esc(p.phone)}</span></p>` : ""}
   </div>
 </div>`;
 const PANELS = {
   details: (d) => `${part("Description", d.about)}${part("Learning objectives", d.goals)}${part("Content", d.content)}`,
-  staff: (d) => (d.staff?.length ? d.staff.map(person).join("") : `<p class="fempty">No responsibles listed</p>`),
+  staff: (d) => (d.staff?.length ? d.staff.map(person).join("") : `<p class="fempty">${t("No responsibles listed")}</p>`),
 };
 
 function fillTab(name, code) {
   const body = $(`f${name}`);
-  if (!window.DETAILS) body.innerHTML = `<p class="fempty">Loading…</p>`;
-  return loadDetails().then(() => {
-    const d = window.DETAILS[code];
-    body.innerHTML = d ? PANELS[name](d) : `<p class="fempty">No details for this course</p>`;
-  }, () => { body.innerHTML = `<p class="fempty">Could not load course details</p>`; });
+  if (!window.DETAILS || (LANG === "da" && !window.DETAILS_DA)) body.innerHTML = `<p class="fempty">${t("Loading…")}</p>`;
+  return loadTexts().then(() => {
+    const d = window.DETAILS[code] && { ...window.DETAILS[code], ...window.DETAILS_DA?.[code] };
+    body.innerHTML = d ? PANELS[name](d) : `<p class="fempty">${t("No details for this course")}</p>`;
+  }, () => { body.innerHTML = `<p class="fempty">${t("Could not load course details")}</p>`; });
 }
 
 function openFocus(code) {
@@ -489,22 +495,22 @@ function openFocus(code) {
   const k = courses[code];
   els.focusBody.innerHTML = `
     <header class="fbar">
-      <div><div class="fcode">${code} · ${fullTitle(graph.nodes.get(code).kind)}</div><h2>${esc(k.name)}</h2></div>
-      <div class="chips" role="group" aria-label="My status">${Object.entries(STATUSES).map(([st, label]) =>
-        `<button class="chip" data-status="${st}" aria-pressed="${state.status[code] === st}">${label}</button>`).join("")}</div>
-      <button class="row-remove fclose" data-close aria-label="Close">×</button>
+      <div><div class="fcode">${code} · ${fullTitle(graph.nodes.get(code).kind)}</div><h2>${esc(nameOf(code))}</h2></div>
+      <div class="chips" role="group" aria-label="${t("My status")}">${Object.entries(STATUSES).map(([st, label]) =>
+        `<button class="chip" data-status="${st}" aria-pressed="${state.status[code] === st}">${t(label)}</button>`).join("")}</div>
+      <button class="row-remove fclose" data-close aria-label="${t("Close")}">×</button>
     </header>
     <div class="ftabs">
-      <div role="tablist" aria-label="Course view">
-        <button role="tab" id="tab-map" data-tab="map" aria-controls="fmap">Map</button>
-        <button role="tab" id="tab-details" data-tab="details" aria-controls="fdetails">Course details</button>
-        <button role="tab" id="tab-staff" data-tab="staff" aria-controls="fstaff">Responsibles</button>
+      <div role="tablist" aria-label="${t("Course view")}">
+        <button role="tab" id="tab-map" data-tab="map" aria-controls="fmap">${t("Map")}</button>
+        <button role="tab" id="tab-details" data-tab="details" aria-controls="fdetails">${t("Course details")}</button>
+        <button role="tab" id="tab-staff" data-tab="staff" aria-controls="fstaff">${t("Responsibles")}</button>
       </div>
-      ${[[k.home, "Home page"], [`https://kurser.dtu.dk/course/${code}`, "kurser.dtu.dk"]].filter(([url]) => url).map(([url, label]) =>
-        `<a href="${esc(url)}" target="_blank" rel="noopener">${label} <span aria-hidden="true">↗</span><span class="sr">(opens in a new tab)</span></a>`).join("")}
+      ${[[k.home, t("Home page")], [`https://kurser.dtu.dk/course/${code}${LANG === "da" ? "?lang=da-DK" : ""}`, "kurser.dtu.dk"]].filter(([url]) => url).map(([url, label]) =>
+        `<a href="${esc(url)}" target="_blank" rel="noopener">${label} <span aria-hidden="true">↗</span><span class="sr">${t("(opens in a new tab)")}</span></a>`).join("")}
     </div>
     <div role="tabpanel" id="fmap" aria-labelledby="tab-map">
-      ${chain.length === 1 ? `<p class="fempty">No prerequisites or follow-up courses on this map</p>` : ""}
+      ${chain.length === 1 ? `<p class="fempty">${t("No prerequisites or follow-up courses on this map")}</p>` : ""}
       <div class="fgraph" id="fgraph">${chain.map((c) => cardHtml(c, graph.nodes.get(c), true)).join("")}<svg class="edges"></svg></div>
     </div>
     <div role="tabpanel" class="finfo" id="fdetails" aria-labelledby="tab-details"></div>
@@ -619,7 +625,7 @@ function layoutFocus(g, code, chain, keep, up) {
   const mid = layerOf(code);
   g.insertAdjacentHTML("afterbegin", [[0, "Builds on"], [mid, "Selected"], [mid + 1, "Leads to"]]
     .filter(([l], i) => l < layers.length && (i === 1 || l !== mid))
-    .map(([l, t]) => `<div class="fhead" style="left:${l * (cardW + F.colGap)}px">${t}</div>`).join(""));
+    .map(([l, label]) => `<div class="fhead" style="left:${l * (cardW + F.colGap)}px">${t(label)}</div>`).join(""));
 
   // Spread line ends along each card's side, ordered by where the line comes from.
   const centre = (n) => box.get(n).y + box.get(n).h / 2;
@@ -696,11 +702,20 @@ els.theme.addEventListener("change", () => {
   t ? (document.documentElement.dataset.theme = t) : delete document.documentElement.dataset.theme;
 });
 
+// Language: empty means follow the browser. Switching reloads the page, which then renders in the new language.
+els.lang = $("lang");
+els.lang.value = localStorage.getItem("dtu-course-map-lang") || "";
+els.lang.addEventListener("change", () => {
+  const l = els.lang.value;
+  l ? localStorage.setItem("dtu-course-map-lang", l) : localStorage.removeItem("dtu-course-map-lang");
+  location.reload();
+});
+
 // Board events
 // Education picks the level; Programme lists that level's programmes and remembers the last one picked.
 els.education = $("education");
 els.education.innerHTML = Object.entries(EDUCATIONS).filter(([l]) => programmes.some((p) => p.level === l))
-  .map(([l, label]) => `<option value="${l}">${label}</option>`).join("");
+  .map(([l, label]) => `<option value="${l}">${t(label)}</option>`).join("");
 function renderProgrammes() {
   const level = programme().level;
   els.education.value = level;
@@ -734,7 +749,7 @@ const addElective = (code) => {
 };
 
 els.list.innerHTML = Object.entries(courses).filter(([, k]) => k.name)
-  .map(([c, k]) => `<option value="${c} ${esc(k.name)}">`).join("");
+  .map(([c]) => `<option value="${c} ${esc(nameOf(c))}">`).join("");
 els.search.addEventListener("change", () => {
   const code = els.search.value.trim().slice(0, 5).toUpperCase();
   if (!courses[code]) return;
@@ -744,7 +759,7 @@ els.search.addEventListener("change", () => {
 });
 
 els.periods.innerHTML = PERIODS.map((p) =>
-  `<button class="chip" data-period="${p}" aria-pressed="false"><span class="dot ${p}"></span>${p}</button>`).join("");
+  `<button class="chip" data-period="${p}" aria-pressed="false"><span class="dot ${p}"></span>${vocab(p)}</button>`).join("");
 els.periods.addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
   if (!b) return;
@@ -756,7 +771,7 @@ els.periods.addEventListener("click", (e) => {
 
 els.statuses = $("statuses");
 els.statuses.innerHTML = [...Object.entries(STATUSES), ["none", "Not marked"]].map(([st, label]) =>
-  `<button class="chip" data-filter-status="${st}" aria-pressed="false"><span class="swatch ${st}"></span>${label}</button>`).join("");
+  `<button class="chip" data-filter-status="${st}" aria-pressed="false"><span class="swatch ${st}"></span>${t(label)}</button>`).join("");
 els.statuses.addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
   if (!b) return;
@@ -767,11 +782,11 @@ els.statuses.addEventListener("click", (e) => {
 });
 
 function renderTopics() {
-  els.topics.innerHTML = Object.keys(allTopics()).map((t) => {
-    const mine = t in state.myTopics;
-    return `<button class="chip${mine ? " mine" : ""}" data-topic="${esc(t)}" aria-pressed="${state.topics.has(t)}" title="${esc(allTopics()[t])}">${esc(t)}${
+  els.topics.innerHTML = Object.keys(allTopics()).map((label) => {
+    const mine = label in state.myTopics;
+    return `<button class="chip${mine ? " mine" : ""}" data-topic="${esc(label)}" aria-pressed="${state.topics.has(label)}" title="${esc(allTopics()[label])}">${esc(mine ? label : t(label))}${
       mine ? `<span class="x" data-drop-topic aria-hidden="true">×</span>` : ""}</button>`;
-  }).join("") + `<input class="topic-add" id="topic-add" placeholder="Add topic: keywords" aria-label="Add a topic, keywords separated by commas">`;
+  }).join("") + `<input class="topic-add" id="topic-add" placeholder="${t("Add topic: keywords")}" aria-label="${t("Add a topic, keywords separated by commas")}">`;
 }
 els.topics = $("topics");
 renderTopics();
@@ -815,8 +830,8 @@ function renderSpecs() {
   state.spec = "";
   els.specSel.disabled = !specs.length;
   els.specSel.innerHTML = specs.length
-    ? `<option value="">All courses</option>` + specs.map((s) => `<option>${esc(s.name)}</option>`).join("")
-    : `<option value="">No specializations</option>`;
+    ? `<option value="">${t("All courses")}</option>` + specs.map((s) => `<option>${esc(s.name)}</option>`).join("")
+    : `<option value="">${t("No specializations")}</option>`;
 }
 renderSpecs();
 els.specSel.addEventListener("change", () => { state.spec = els.specSel.value; refilter(); });
@@ -880,9 +895,9 @@ document.addEventListener("keydown", (e) => {
 const termIndex = (c) => { const i = TERMS.findIndex(([v]) => v === state.term[c]); return i < 0 ? 1e6 : i; };
 const periodIndex = (c) => PERIOD_ORDER[periodsOf(c)[0]] ?? 9;
 const ORDERS = {
-  term: { key: (c) => [termIndex(c), periodIndex(c)], group: (c) => termLabel(state.term[c]) || "No semester set" },
-  period: { key: (c) => [periodIndex(c), termIndex(c)], group: (c) => periodsOf(c)[0] || "No study period" },
-  status: { key: (c) => [Object.keys(STATUSES).indexOf(state.status[c]), termIndex(c), periodIndex(c)], group: (c) => STATUSES[state.status[c]] },
+  term: { key: (c) => [termIndex(c), periodIndex(c)], group: (c) => termLabel(state.term[c]) || t("No semester set") },
+  period: { key: (c) => [periodIndex(c), termIndex(c)], group: (c) => vocab(periodsOf(c)[0]) || t("No study period") },
+  status: { key: (c) => [Object.keys(STATUSES).indexOf(state.status[c]), termIndex(c), periodIndex(c)], group: (c) => t(STATUSES[state.status[c]]) },
 };
 const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
 
@@ -891,20 +906,20 @@ function mineSorted() {
   return Object.keys(state.status).sort((a, b) => cmp(key(a), key(b)) || a.localeCompare(b));
 }
 
-const category = (c) => (graph.nodes.has(c) ? fullTitle(graph.nodes.get(c).kind) : "Not in this programme");
+const category = (c) => (graph.nodes.has(c) ? fullTitle(graph.nodes.get(c).kind) : t("Not in this programme"));
 const slotsOf = (c) => [...new Set((courses[c]?.slots || []).map(shortSlot).filter(Boolean))].join(" ");
 
 // Warn when the chosen semester can't hold the course: Autumn covers January, Spring covers June to August.
 function clash(c) {
-  const t = state.term[c];
-  return !t || fits(c, t) ? "" : `Runs in ${periodsOf(c).join(" and ")}, not ${t[0] === "E" ? "Autumn" : "Spring"}`;
+  const term = state.term[c];
+  return !term || fits(c, term) ? "" : t("Runs in {p}, not {s}", { p: periodsOf(c).map(vocab).join(t(" and ")), s: vocab(term[0] === "E" ? "Autumn" : "Spring") });
 }
 
 function renderMine() {
   const codes = mineSorted(), { group } = ORDERS[els.mineOrder.value];
   els.mineTotal.textContent = progress(codes);
   if (!codes.length) {
-    els.mineBody.innerHTML = `<p class="fempty">No courses marked yet. Ctrl+click a course to mark it done, Shift+click to plan it, or press D, T or P while hovering it</p>`;
+    els.mineBody.innerHTML = `<p class="fempty">${t("No courses marked yet. Ctrl+click a course to mark it done, Shift+click to plan it, or press D, T or P while hovering it")}</p>`;
     return;
   }
   const opt = (value, label, current) => `<option value="${value}"${value === current ? " selected" : ""}>${label}</option>`;
@@ -913,34 +928,34 @@ function renderMine() {
     const g = group(c);
     if (g !== last) {
       const ects = codes.filter((x) => group(x) === g).reduce((n, x) => n + (courses[x]?.ects || 0), 0);
-      rows += `<tr class="ghead"><th colspan="8">${esc(g)} <span class="meta">${ects} ECTS</span><button class="openlink gclear" data-clear-group="${esc(g)}">clear</button></th></tr>`;
+      rows += `<tr class="ghead"><th colspan="8">${esc(g)} <span class="meta">${ects} ECTS</span><button class="openlink gclear" data-clear-group="${esc(g)}">${t("clear")}</button></th></tr>`;
       last = g;
     }
     const k = courses[c] || {};
     rows += `<tr data-code="${c}" data-st="${state.status[c]}">
-      <td><select data-set="status" aria-label="Status of ${c}">${Object.entries(STATUSES).map(([v, l]) => opt(v, l, state.status[c])).join("")}</select></td>
+      <td><select data-set="status" aria-label="${t("Status of {c}", { c })}">${Object.entries(STATUSES).map(([v, l]) => opt(v, t(l), state.status[c])).join("")}</select></td>
       <td class="num">${c}</td>
-      <td><button class="openlink" data-open>${esc(k.name || "Unknown course")}</button><div class="cat">${esc(category(c))}${clash(c) ? ` · <span class="warn">${clash(c)}</span>` : ""}</div></td>
+      <td><button class="openlink" data-open>${esc(nameOf(c) || t("Unknown course"))}</button><div class="cat">${esc(category(c))}${clash(c) ? ` · <span class="warn">${clash(c)}</span>` : ""}</div></td>
       <td class="num">${k.ects ?? ""}</td>
-      <td>${esc(k.period || "")}</td>
+      <td>${esc(vocab(k.period || ""))}</td>
       <td class="num">${esc(slotsOf(c))}</td>
-      <td><select data-set="term" aria-label="Semester for ${c}">${allowedTerms(state.status[c]).map(([v, l]) => opt(v, l, state.term[c])).join("")}</select></td>
-      <td><button class="row-remove" data-remove-mark aria-label="Remove ${c} from my courses">×</button></td>
+      <td><select data-set="term" aria-label="${t("Semester for {c}", { c })}">${allowedTerms(state.status[c]).map(([v, l]) => opt(v, vocab(l), state.term[c])).join("")}</select></td>
+      <td><button class="row-remove" data-remove-mark aria-label="${t("Remove {c} from my courses", { c })}">×</button></td>
     </tr>`;
   }
-  els.mineBody.innerHTML = `<table class="mine-table"><thead><tr><th>Status</th><th>Code</th><th>Course</th><th>ECTS</th><th>Study period</th><th>Slot</th><th>Semester</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  els.mineBody.innerHTML = `<table class="mine-table"><thead><tr>${["Status", "Code", "Course", "ECTS", "Study period", "Slot", "Semester", ""].map((h) => `<th>${t(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function exportCsv() {
-  const head = ["Status", "Semester", "Study period", "Code", "Name", "ECTS", "Time slot", "Category", "Rating"];
+  const head = ["Status", "Semester", "Study period", "Code", "Name", "ECTS", "Time slot", "Category", "Rating"].map((h) => t(h));
   const rows = mineSorted().map((c) => {
     const k = courses[c] || {};
-    return [STATUSES[state.status[c]], termLabel(state.term[c]), k.period, c, k.name, k.ects, (k.slots || []).join("; "), category(c), k.rating];
+    return [t(STATUSES[state.status[c]]), termLabel(state.term[c]), vocab(k.period), c, nameOf(c), k.ects, (k.slots || []).map(vocab).join("; "), category(c), k.rating];
   });
   const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" })); // BOM so Excel reads æøå
-  a.download = "my-dtu-courses.csv";
+  a.download = t("my-dtu-courses.csv");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -965,32 +980,33 @@ function parseCsv(text, sep = ",") {
 }
 console.assert(JSON.stringify(parseCsv('"a","b, ""c"""\r\n"x\ny",2\r\n')) === JSON.stringify([["a", 'b, "c"'], ["x\ny", "2"], [""]]), "parseCsv");
 
-// Reads back a CSV from Export CSV. Its rows replace the marks of the same courses; other marks stay.
+// Reads back a CSV from Export CSV, in either language. Its rows replace the marks of the same courses; other marks stay.
 function importCsv(text) {
   text = text.replace(/^﻿/, "");
   const first = text.slice(0, text.indexOf("\n"));
   // Excel in a Danish locale saves with semicolons.
   const [head, ...rows] = parseCsv(text, first.includes(";") && !first.includes(",") ? ";" : ",");
-  const col = (name) => head.findIndex((h) => h.trim() === name);
+  const col = (name) => head.findIndex((h) => [name, DA[name]].includes(h.trim()));
   const iStatus = col("Status"), iCode = col("Code"), iTerm = col("Semester");
-  if (iStatus < 0 || iCode < 0) return alert("This file has no Status and Code columns. Choose a CSV made with Export CSV.");
+  if (iStatus < 0 || iCode < 0) return alert(t("This file has no Status and Code columns. Choose a CSV made with Export CSV."));
   let n = 0, skipped = 0;
   for (const r of rows) {
     if (r.every((v) => !v.trim())) continue;
     let c = (r[iCode] || "").trim().toUpperCase();
     if (/^\d{1,4}$/.test(c)) c = c.padStart(5, "0"); // Excel drops leading zeros
-    const st = (r[iStatus] || "").trim().toLowerCase();
-    if (!courses[c] || !Object.hasOwn(STATUSES, st)) { skipped++; continue; }
-    const t = TERMS.find(([, l]) => l === (r[iTerm] || "").trim())?.[0];
+    const label = (r[iStatus] || "").trim().toLowerCase();
+    const st = Object.keys(STATUSES).find((k) => [k, DA[STATUSES[k]].toLowerCase()].includes(label));
+    if (!courses[c] || !st) { skipped++; continue; }
+    const term = TERMS.find(([, l]) => [l, vocabDa(l)].includes((r[iTerm] || "").trim()))?.[0];
     state.status[c] = st;
-    state.term[c] = t && allowed(st, t) && fits(c, t) ? t : defaultTerm(c, st);
+    state.term[c] = term && allowed(st, term) && fits(c, term) ? term : defaultTerm(c, st);
     n++;
   }
   save();
   render();
   if (state.focus) openFocus(state.focus);
   renderMine();
-  alert(`Imported ${n} ${n === 1 ? "course" : "courses"}.${skipped ? ` Skipped ${skipped} ${skipped === 1 ? "row" : "rows"} with an unknown course code or status.` : ""}`);
+  alert(t("Imported {n}.", { n: nCourses(n) }) + (skipped ? t(" Skipped {n} with an unknown course code or status.", { n: `${skipped} ${t(skipped === 1 ? "row" : "rows")}` }) : ""));
 }
 
 els.mineOpen.addEventListener("click", () => { renderMine(); els.mine.showModal(); });
@@ -1004,7 +1020,7 @@ els.mineOrder.addEventListener("change", renderMine);
 $("mine-export").addEventListener("click", exportCsv);
 $("mine-clear").addEventListener("click", () => {
   const n = Object.keys(state.status).length;
-  if (!n || !confirm(`Remove all ${n} ${n === 1 ? "course" : "courses"} from My courses? This can't be undone. Export the CSV first if you want a copy.`)) return;
+  if (!n || !confirm(t("Remove all {n} from My courses? This can't be undone. Export the CSV first if you want a copy.", { n: nCourses(n) }))) return;
   state.status = {};
   state.term = {};
   save();
@@ -1016,7 +1032,7 @@ els.mine.addEventListener("click", (e) => {
   const clear = e.target.closest("[data-clear-group]");
   if (clear) {
     const g = clear.dataset.clearGroup, codes = mineSorted().filter((c) => ORDERS[els.mineOrder.value].group(c) === g);
-    if (!confirm(`Remove all ${codes.length} ${codes.length === 1 ? "course" : "courses"} in ${g} from My courses? This can't be undone.`)) return;
+    if (!confirm(t("Remove all {n} in {g} from My courses? This can't be undone.", { n: nCourses(codes.length), g }))) return;
     for (const c of codes) { delete state.status[c]; delete state.term[c]; }
     save();
     render();

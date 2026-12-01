@@ -1,7 +1,7 @@
 """Run with: python3 test_build_data.py"""
 
 import build_data
-from build_data import codes, parse_plan, parse_programme, parse_specs, parse_staff, parse_tracks, prose
+from build_data import codes, parse_plan, parse_programme, parse_specs, parse_staff, parse_texts, parse_tracks, prose
 
 
 def row(code):
@@ -60,6 +60,14 @@ assert parse_staff(INFO) == [
     {"name": "Bo Why"},
 ], parse_staff(INFO)
 assert parse_staff("<html>no responsibles</html>") == []
+# Danish texts: each heading's text runs to the next heading; the page's hard wraps are joined.
+DA = (
+    '<div class="bar">Overordnede kursusmål</div>At give\nen indføring.<br />Mere.'
+    '<div class="bar">Læringsmål</div>Kunne:<ul><li>Beregne\nting</li><li>Tegne</li></ul>'
+    '<div class="bar">Kursusindhold</div><div class="bar">Bemærkninger</div>'
+)
+assert parse_texts(DA) == {"about": "At give en indføring.\nMere.", "goals": "Kunne:\n- Beregne ting\n- Tegne"}, parse_texts(DA)
+assert parse_texts("<p>Kursus findes ikke</p>") == {}
 # Specializations: each linked page gives a name and its listed courses; pages without courses are left out.
 # A dead link makes the side menu add renamed siblings of the same programme, not other programmes' specializations.
 MENU = (

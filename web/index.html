@@ -11,52 +11,61 @@
     if (savedTheme) document.documentElement.dataset.theme = savedTheme;
   </script>
   <script src="data.js" defer></script>
+  <script src="i18n.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <header class="bar">
-    <div class="brand">DTU course map</div>
+    <div class="brand" data-t>DTU course map</div>
     <label class="field">
-      <span>Education</span>
+      <span data-t>Education</span>
       <select id="education"></select>
     </label>
     <label class="field">
-      <span>Programme</span>
+      <span data-t>Programme</span>
       <select id="programme"></select>
     </label>
     <label class="field grow">
-      <span>Find or add a course</span>
-      <input id="search" list="all-courses" placeholder="Code or name" autocomplete="off">
+      <span data-t>Find or add a course</span>
+      <input id="search" list="all-courses" data-t placeholder="Code or name" autocomplete="off">
       <datalist id="all-courses"></datalist>
     </label>
     <button class="mine-open" id="mine-open">My courses</button>
     <label class="field theme">
-      <span>Theme</span>
+      <span data-t>Theme</span>
       <select id="theme">
-        <option value="">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
+        <option value="" data-t>System</option>
+        <option value="light" data-t>Light</option>
+        <option value="dark" data-t>Dark</option>
+      </select>
+    </label>
+    <label class="field">
+      <span data-t>Language</span>
+      <select id="lang">
+        <option value="" data-t>System</option>
+        <option value="en">English</option>
+        <option value="da">Dansk</option>
       </select>
     </label>
     <div class="filters">
       <div class="field">
-        <span>Runs in</span>
+        <span data-t>Runs in</span>
         <div id="periods" class="chips"></div>
       </div>
       <div class="field">
-        <span>My status</span>
+        <span data-t>My status</span>
         <div id="statuses" class="chips"></div>
       </div>
       <div class="field">
-        <span>Topic</span>
+        <span data-t>Topic</span>
         <div id="topics" class="chips wrap"></div>
       </div>
       <label class="field">
-        <span>Specialization</span>
+        <span data-t>Specialization</span>
         <select id="spec"></select>
       </label>
-      <label class="toggle"><input type="checkbox" id="outside" checked> Outside prerequisites</label>
-      <label class="toggle"><input type="checkbox" id="hide-off"> Hide filtered out</label>
+      <label class="toggle"><input type="checkbox" id="outside" checked> <span data-t>Outside prerequisites</span></label>
+      <label class="toggle"><input type="checkbox" id="hide-off"> <span data-t>Hide filtered out</span></label>
     </div>
   </header>
 
@@ -65,14 +74,14 @@
   </main>
 
   <footer class="foot">
-    <span><span class="edge solid"></span>Mandatory prerequisite</span>
-    <span><span class="edge dashed"></span>Recommended prerequisite</span>
-    <span>Hover to trace, click to focus</span>
-    <span class="keys"><kbd>Ctrl</kbd> click done · <kbd>Shift</kbd> click planned · <kbd>Ctrl</kbd><kbd>Shift</kbd> click taking · or hover and press <kbd>D</kbd> <kbd>T</kbd> <kbd>P</kbd></span>
-    <span class="src">Courses from the <a href="https://github.com/JonatanRasmussen/dtu-course-browser">dtu-course-browser</a> scrape of kurser.dtu.dk · Curricula from <a id="spec-link" href="https://student.dtu.dk/en/programme-specifications/master-of-science-in-engineering">student.dtu.dk</a></span>
+    <span><span class="edge solid"></span><span data-t>Mandatory prerequisite</span></span>
+    <span><span class="edge dashed"></span><span data-t>Recommended prerequisite</span></span>
+    <span data-t>Hover to trace, click to focus</span>
+    <span class="keys" data-t><kbd>Ctrl</kbd> click done · <kbd>Shift</kbd> click planned · <kbd>Ctrl</kbd><kbd>Shift</kbd> click taking · or hover and press <kbd>D</kbd> <kbd>T</kbd> <kbd>P</kbd></span>
+    <span class="src"><span data-t>Courses from the</span> <a href="https://github.com/JonatanRasmussen/dtu-course-browser">dtu-course-browser</a><span data-t> scrape of kurser.dtu.dk · Curricula from</span> <a id="spec-link" href="https://student.dtu.dk/en/programme-specifications/master-of-science-in-engineering">student.dtu.dk</a></span>
   </footer>
 
-  <dialog class="focus-view" id="focus" aria-label="Course focus">
+  <dialog class="focus-view" id="focus" data-t aria-label="Course focus">
     <div class="fscroll" id="focus-scroll">
       <div class="fpanel" id="focus-body"></div>
     </div>
@@ -81,22 +90,22 @@
   <dialog class="sheet" id="mine" aria-labelledby="mine-title">
     <header class="sbar">
       <div>
-        <h2 id="mine-title">My courses</h2>
+        <h2 id="mine-title" data-t>My courses</h2>
         <div class="meta" id="mine-total"></div>
       </div>
       <label class="field">
-        <span>Order by</span>
+        <span data-t>Order by</span>
         <select id="mine-order">
-          <option value="term">Semester, then study period</option>
-          <option value="period">Study period</option>
-          <option value="status">Status</option>
+          <option value="term" data-t>Semester, then study period</option>
+          <option value="period" data-t>Study period</option>
+          <option value="status" data-t>Status</option>
         </select>
       </label>
-      <button class="close" id="mine-import">Import CSV</button>
+      <button class="close" id="mine-import" data-t>Import CSV</button>
       <input type="file" id="mine-file" accept=".csv,text/csv" hidden>
-      <button class="close" id="mine-export">Export CSV</button>
-      <button class="close" id="mine-clear">Clear all</button>
-      <button class="row-remove sclose" data-close aria-label="Close">×</button>
+      <button class="close" id="mine-export" data-t>Export CSV</button>
+      <button class="close" id="mine-clear" data-t>Clear all</button>
+      <button class="row-remove sclose" data-close data-t aria-label="Close">×</button>
     </header>
     <div class="sbody" id="mine-body"></div>
   </dialog>

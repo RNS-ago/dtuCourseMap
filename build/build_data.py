@@ -5,6 +5,7 @@ Sources:
   github.com/JonatanRasmussen/dtu-course-browser (scraped from kurser.dtu.dk).
 - Programme curricula: MSc programme specifications on student.dtu.dk.
 - Course responsibles' contacts: each course's public info page on kurser.dtu.dk.
+- Danish course texts: each course's Danish page on kurser.dtu.dk.
 
 Downloads are cached in .cache/; delete it to refetch. Standard library only.
 """
@@ -35,6 +36,7 @@ BACHELOR_INDEXES = [
 ]
 CODE = r"[0-9A-Z]{5}"
 INFO_URL = "https://kurser.dtu.dk/course/{}/info?lang=en-GB"
+DA_URL = "https://kurser.dtu.dk/course/{}?lang=da-DK"
 INFO_WORKERS = 8  # kurser.dtu.dk is a shared service, keep this modest
 _local = threading.local()
 
@@ -56,13 +58,13 @@ def fetch(url, name):
     return path.read_bytes().decode("utf-8", errors="replace")
 
 
-def fetch_info(code):
-    """A course's info page, or "" if it can't be had. The first visit only gets a reload stub that sets a cookie."""
-    path = CACHE / f"info_{code}.html"
+def fetch_kurser(url, name):
+    """A kurser.dtu.dk page, or "" if it can't be had. The first visit only gets a reload stub that sets a cookie."""
+    path = CACHE / name
     if not path.exists():
         try:
             for _ in range(2):
-                req = urllib.request.Request(INFO_URL.format(code), headers={"User-Agent": "Mozilla/5.0"})
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
                 with kurser().open(req, timeout=30) as r:
                     page = r.read()
                 if b"loginFrame" not in page:
@@ -71,6 +73,14 @@ def fetch_info(code):
         except (urllib.error.URLError, TimeoutError):
             pass  # not cached, so the next build retries
     return path.read_bytes().decode("utf-8", errors="replace") if path.exists() else ""
+
+
+def fetch_info(code):
+    return fetch_kurser(INFO_URL.format(code), f"info_{code}.html")
+
+
+def fetch_da(code):
+    return fetch_kurser(DA_URL.format(code), f"da_{code}.html")
 
 
 def text(fragment):
@@ -125,6 +135,9 @@ def load_courses():
         }
         if r["HOME_PAGE"].startswith(("https://", "http://")):
             courses[code]["home"] = r["HOME_PAGE"]
+        name_da = prose(r["DANISH_NAME"])
+        if name_da and name_da != r["NAME"]:
+            courses[code]["nameDa"] = name_da
     return courses
 
 
@@ -182,6 +195,36 @@ def load_details():
     if missing:
         print(f"No responsibles on kurser.dtu.dk for {missing} courses; using names from the CSV")
     return details
+
+
+# Headings of the texts on a Danish course page, as keys of details.js.
+DA_PARTS = {"Overordnede kursusmål": "about", "Læringsmål": "goals", "Kursusindhold": "content"}
+
+
+def parse_texts(page):
+    """Description, learning objectives and content from a Danish course page; each runs to the next heading."""
+    out = {}
+    for heading, key in DA_PARTS.items():
+        m = re.search(rf'<div class="bar">{heading}</div>(.*?)<div class="bar">', page, re.S)
+        # The page hard-wraps its lines; list items become "- " lines, as in the English texts.
+        body = prose(re.sub(r"<li\b[^>]*>", "<br />- ", re.sub(r"\s+", " ", m.group(1)))) if m else ""
+        if body:
+            out[key] = body
+    return out
+
+
+def load_danish(details):
+    """Danish texts for details.da.js, where they differ from the English ones; the page shows English when it has no Danish."""
+    CACHE.mkdir(exist_ok=True)
+    with ThreadPoolExecutor(INFO_WORKERS) as pool:
+        pages = dict(zip(details, pool.map(fetch_da, details)))
+    out = {}
+    for code, page in pages.items():
+        d = {k: v for k, v in parse_texts(page).items() if v != details[code].get(k)}
+        if d:
+            out[code] = d
+    print(f"Danish texts for {len(out)} of {len(details)} courses")
+    return out
 
 
 def sub_kind(line):
@@ -411,8 +454,10 @@ def main():
     out = {"programmes": programmes, "courses": courses}
     js = "window.DATA = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
     (ROOT.parent / "web" / "data.js").write_text(js, encoding="utf-8")
-    details = "window.DETAILS = " + json.dumps(load_details(), ensure_ascii=False, separators=(",", ":")) + ";\n"
-    (ROOT.parent / "web" / "details.js").write_text(details, encoding="utf-8")
+    details = load_details()
+    for name, var, value in [("details.js", "DETAILS", details), ("details.da.js", "DETAILS_DA", load_danish(details))]:
+        text_js = f"window.{var} = " + json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ";\n"
+        (ROOT.parent / "web" / name).write_text(text_js, encoding="utf-8")
     print(f"{len(programmes)} programmes, {len(courses)} courses, {len(js) // 1024} KB")
     if skipped:
         print("No curriculum table found:", ", ".join(skipped))
