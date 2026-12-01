@@ -113,6 +113,18 @@ function buildGraph() {
     return d;
   };
   for (const c of nodes.keys()) nodes.get(c).depth = depthOf(c);
+  // Map columns follow prerequisite depth, except in BEng plans, which set each course's semester. There a plan
+  // course sits in its semester and any other course in the first semester after everything it builds on.
+  // The focus view keeps using depth, so a course's chain always reads left to right there.
+  const sem = new Map();
+  const semOf = (c) => {
+    if (sem.has(c)) return sem.get(c);
+    const n = nodes.get(c), fixed = n.kind === "plan" && /(\d+)\.\s*semester/i.exec(n.rule);
+    sem.set(c, 1); // breaks cycles
+    sem.set(c, fixed ? +fixed[1] : Math.max(0, ...preds.get(c).map(semOf)) + 1);
+    return sem.get(c);
+  };
+  for (const [c, n] of nodes) n.col = p.level === "BEng" ? semOf(c) - 1 : n.depth;
   return { programme: p, nodes, preds, succs };
 }
 
@@ -250,14 +262,14 @@ function render() {
   els.spec.href = programme.url;
   // With "Hide filtered out" on, courses that miss a filter are left off the map; empty columns go too.
   const shown = new Map([...nodes].filter(([c]) => !state.hideOff || !offFilter(c)));
-  const depths = [...new Set([...shown.values()].map((n) => n.depth))].sort((a, b) => a - b);
+  const depths = [...new Set([...shown.values()].map((n) => n.col))].sort((a, b) => a - b);
   const cols = depths.length;
   const lanes = lanesOf(programme).filter((l) => l.kind === "elective" || [...shown.values()].some((n) => n.kind === l.kind));
   // Cards per lane and depth; wide columns wrap into sub-columns so lanes stay short.
   const cells = lanes.map(() => Array.from({ length: cols }, () => []));
   for (const [c, n] of shown) {
     const li = lanes.findIndex((l) => l.kind === n.kind);
-    if (li >= 0) cells[li][depths.indexOf(n.depth)].push(c);
+    if (li >= 0) cells[li][depths.indexOf(n.col)].push(c);
   }
   const sub = Array.from({ length: cols }, (_, d) => subCols(Math.max(...cells.map((r) => r[d].length))));
 
@@ -265,7 +277,8 @@ function render() {
   const n = Object.keys(state.status).length;
   els.mineOpen.innerHTML = `My courses${n ? ` <span class="num">${n}</span>` : ""}`;
   let html = `<div class="colhead corner">${mine ? `<span class="mine">${mine}</span>` : ""}</div>`;
-  for (const d of depths) html += `<div class="colhead">${d === 0 ? "No prerequisites" : `${d} ${d === 1 ? "course" : "courses"} before`}</div>`;
+  const colName = (d) => (programme.level === "BEng" ? `Semester ${d + 1}` : d === 0 ? "No prerequisites" : `${d} ${d === 1 ? "course" : "courses"} before`);
+  for (const d of depths) html += `<div class="colhead">${colName(d)}</div>`;
   lanes.forEach((l, li) => {
     const codes = cells[li].flat();
     if (l.group !== lanes[li - 1]?.group && l.group !== l.title && l.kind !== "outside") {
