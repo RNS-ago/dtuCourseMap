@@ -1,12 +1,14 @@
 const { programmes, courses } = window.DATA;
 
+// Two main categories, each split into sub-groups; free electives and outside prerequisites sit below.
 const LANES = [
-  { kind: "foundation", title: "Polytechnical foundation" },
-  { kind: "core", title: "Core competence" },
-  { kind: "innovation", title: "Innovation course II" },
-  { kind: "specific", title: "Programme specific choice" },
-  { kind: "elective", title: "Electives", note: "Any MSc course counts as an elective. Add one with the search above" },
-  { kind: "outside", title: "Builds on", note: "Prerequisites from outside the programme" },
+  { kind: "innovation1", group: "Polytechnical foundation", title: "Innovation I" },
+  { kind: "foundation", group: "Polytechnical foundation", title: "Sustainability" },
+  { kind: "innovation", group: "Programme specific", title: "Innovation II" },
+  { kind: "core", group: "Programme specific", title: "Core competences" },
+  { kind: "specific", group: "Programme specific", title: "Programme electives" },
+  { kind: "elective", group: "Free electives", title: "Free electives", note: "Any MSc course counts as an elective. Add one with the search above" },
+  { kind: "outside", group: "Outside the programme", title: "Builds on", note: "Prerequisites from outside the programme" },
 ];
 const PERIODS = ["Autumn", "Spring", "January", "June", "Summer"];
 const PERIOD_ORDER = { Autumn: 0, January: 1, Spring: 2, June: 3, July: 4, August: 4 };
@@ -42,7 +44,9 @@ const fmt = (n, digits = 1) => (n == null ? null : n.toFixed(digits));
 
 function buildGraph() {
   const p = programmes.find((x) => x.name === state.programme);
-  const nodes = new Map(Object.entries(p.courses).map(([c, g]) => [c, { kind: g.kind, rule: g.rule }]));
+  // The foundation block holds the Innovation I courses and the sustainability courses.
+  const kindOf = (c, g) => (g.kind === "foundation" && /innovation/i.test(courses[c]?.name || "") ? "innovation1" : g.kind);
+  const nodes = new Map(Object.entries(p.courses).map(([c, g]) => [c, { kind: kindOf(c, g), rule: g.rule }]));
   for (const c of state.added[p.name] || []) if (!nodes.has(c)) nodes.set(c, { kind: "elective", rule: "Added by you", added: true });
   if (state.outside) {
     for (const c of [...nodes.keys()]) {
@@ -74,7 +78,9 @@ function buildGraph() {
 }
 
 
-const laneTitle = (kind) => (kind === "outside" ? "Outside the programme" : LANES.find((l) => l.kind === kind).title);
+const lane = (kind) => LANES.find((l) => l.kind === kind);
+const laneTitle = (kind) => (kind === "outside" ? "Outside the programme" : lane(kind).title);
+const fullTitle = (kind) => (lane(kind).group === lane(kind).title || kind === "outside" ? laneTitle(kind) : `${lane(kind).group} · ${lane(kind).title}`);
 
 function cardHtml(c, node, withGroup = false) {
   const k = courses[c] || {};
@@ -108,15 +114,20 @@ function render() {
   const sub = Array.from({ length: cols }, (_, d) => subCols(Math.max(...cells.map((r) => r[d].length))));
 
   let html = `<div class="colhead corner"></div>`;
-  for (let d = 0; d < cols; d++) html += `<div class="colhead">${d === 0 ? "Start" : `Step ${d + 1}`}</div>`;
+  for (let d = 0; d < cols; d++) html += `<div class="colhead">${d === 0 ? "No prerequisites" : `${d} ${d === 1 ? "course" : "courses"} before`}</div>`;
   lanes.forEach((l, li) => {
     const codes = cells[li].flat();
+    if (l.group !== lanes[li - 1]?.group && l.group !== l.title && l.kind !== "outside") {
+      const count = lanes.filter((x) => x.group === l.group).reduce((n, x) => n + cells[lanes.indexOf(x)].flat().length, 0);
+      html += `<div class="grouphead"><div><h2>${l.group}</h2><span class="meta">${count} ${count === 1 ? "course" : "courses"}</span></div></div>`;
+    }
     const rules = [...new Set(codes.map((c) => nodes.get(c).rule).filter(Boolean))];
     const note = l.note || (rules.length === 1 ? rules[0] : "");
-    html += `<div class="lanehead"><h2>${l.title}</h2><div class="meta">${codes.length} ${codes.length === 1 ? "course" : "courses"}</div>${note ? `<p>${esc(note)}</p>` : ""}</div>`;
+    const solo = l.group === l.title || l.kind === "outside" ? " solo" : ""; // a lane that is its own category
+    html += `<div class="lanehead${solo}"><h2>${l.title}</h2><div class="meta">${codes.length} ${codes.length === 1 ? "course" : "courses"}</div>${note ? `<p>${esc(note)}</p>` : ""}</div>`;
     for (let d = 0; d < cols; d++) {
       const list = cells[li][d].sort(byPeriod);
-      html += `<div class="cell" style="--sub:${sub[d]}">${list.map((c) => cardHtml(c, nodes.get(c))).join("")}</div>`;
+      html += `<div class="cell${solo}" style="--sub:${sub[d]}">${list.map((c) => cardHtml(c, nodes.get(c))).join("")}</div>`;
     }
   });
   els.board.style.gridTemplateColumns = `256px repeat(${cols}, auto)`;
@@ -248,7 +259,7 @@ function openFocus(code) {
   const k = courses[code];
   els.focusBody.innerHTML = `
     <header class="fbar">
-      <div><div class="fcode">${code} · ${laneTitle(graph.nodes.get(code).kind)}</div><h2>${esc(k.name)}</h2></div>
+      <div><div class="fcode">${code} · ${fullTitle(graph.nodes.get(code).kind)}</div><h2>${esc(k.name)}</h2></div>
       <a class="link" href="https://kurser.dtu.dk/course/${code}" target="_blank" rel="noopener">Open on kurser.dtu.dk</a>
       <button class="close" data-close>Close</button>
     </header>

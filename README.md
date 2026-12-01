@@ -2,7 +2,7 @@
 
 A map of the courses in a DTU MSc programme for choosing a study plan. Open `index.html` in a browser. It needs no server and no build step.
 
-- Courses are grouped by programme and by curriculum group: polytechnical foundation, core competence, innovation course II, programme-specific choice and electives.
+- Courses are grouped by programme into two main categories. Polytechnical foundation holds Innovation I and Sustainability. Programme specific holds Innovation II, Core competences and Programme electives. Below them are free electives and prerequisites from outside the programme.
 - Columns follow prerequisite chains. A course sits one column to the right of the latest course it builds on.
 - A coloured dot marks the semester a course runs in. The timetable slot, such as `E2B`, sits in the card's top-right corner.
 - Hovering a course shows its time slots, evaluation ratings, grades and prerequisites, and traces its prerequisite chain in both directions.

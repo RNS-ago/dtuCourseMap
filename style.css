@@ -118,6 +118,15 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   border-top: 1px solid var(--line);
 }
 .lanehead h2 { margin: 0 0 4px; font-size: 14px; font-weight: 500; }
+.grouphead {
+  grid-column: 1 / -1;
+  padding: 24px 0 4px;
+  border-top: 1px solid var(--line-strong);
+}
+.grouphead > div { position: sticky; left: 0; display: flex; align-items: baseline; gap: 12px; padding-left: 24px; width: max-content; }
+.grouphead h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.grouphead .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.lanehead.solo, .cell.solo { border-top-color: var(--line-strong); }
 .lanehead .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 8px; }
 .lanehead p { margin: 0; color: var(--text-2); font-size: 12px; max-width: 216px; }
 .cell {
