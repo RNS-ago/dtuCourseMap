@@ -1,4 +1,4 @@
-"""Build data.js for the course map.
+"""Build web/data.js for the course map.
 
 Sources:
 - Course facts, ratings and grades: course_df.csv from
@@ -164,7 +164,7 @@ def main():
 
     out = {"programmes": programmes, "courses": courses}
     js = "window.DATA = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
-    (ROOT / "data.js").write_text(js, encoding="utf-8")
+    (ROOT.parent / "web" / "data.js").write_text(js, encoding="utf-8")
     print(f"{len(programmes)} programmes, {len(courses)} courses, {len(js) // 1024} KB")
     if skipped:
         print("No curriculum table found:", ", ".join(skipped))
