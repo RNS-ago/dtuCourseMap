@@ -37,6 +37,8 @@ const DA = {
   "<kbd>Ctrl</kbd><kbd>Shift</kbd> click to mark taking": "<kbd>Ctrl</kbd><kbd>Shift</kbd>-klik for at markere som i gang",
   "Hover and press <kbd>D</kbd>, <kbd>T</kbd> or <kbd>P</kbd> to mark done, taking or planned":
     "Hold musen over og tryk <kbd>D</kbd>, <kbd>T</kbd> eller <kbd>P</kbd> for at markere som færdig, i gang eller planlagt",
+  "<kbd>Ctrl</kbd><kbd>M</kbd> to toggle My courses": "<kbd>Ctrl</kbd><kbd>M</kbd> for at åbne eller lukke Mine kurser",
+  "<kbd>Ctrl</kbd><kbd>K</kbd> to toggle course search": "<kbd>Ctrl</kbd><kbd>K</kbd> for at gå til eller forlade kursussøgningen",
   "Courses from the": "Kurser fra",
   "scrape of kurser.dtu.dk · Curricula from": "-udtrækket af kurser.dtu.dk · Studieordninger fra",
   "Source code on": "Kildekode på",

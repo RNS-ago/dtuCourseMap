@@ -763,6 +763,7 @@ const addElective = (code) => {
 
 els.list.innerHTML = Object.entries(courses).filter(([, k]) => k.name)
   .map(([c]) => `<option value="${c} ${esc(nameOf(c))}">`).join("");
+els.search.addEventListener("keydown", (e) => { if (e.key === "Escape") els.search.blur(); });
 els.search.addEventListener("change", () => {
   const code = els.search.value.trim().slice(0, 5).toUpperCase();
   if (!courses[code]) return;
@@ -913,6 +914,21 @@ document.addEventListener("keydown", (e) => {
   if (!st || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, select, textarea, dialog.sheet")) return;
   const code = document.activeElement?.closest?.(".card")?.dataset.code || state.hover;
   if (code) setStatus(code, st);
+});
+// Ctrl+M toggles My courses. Ctrl+K toggles focus on search, first closing any open dialog, since it would block the search box.
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key === "m") {
+    e.preventDefault();
+    if (els.mine.open) els.mine.close();
+    else { renderMine(); els.mine.showModal(); }
+  } else if (key === "k") {
+    e.preventDefault();
+    if (document.activeElement === els.search) return els.search.blur();
+    for (const d of [els.focus, els.about, els.mine]) if (d.open) d.close();
+    els.search.focus();
+  }
 });
 
 // My courses: every marked course, grouped and ordered by semester, study period or status.
