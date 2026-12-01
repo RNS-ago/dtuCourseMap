@@ -422,6 +422,19 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .sbar .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); min-height: 16px; }
 .sbody { flex: 1; overflow: auto; padding: 0 24px 24px; }
 .sbody .fempty { margin-top: 24px; }
+/* My courses' Import, Export and Clear all buttons */
+.action {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease);
+}
+.action:hover { background: var(--sunk); }
 .mine-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mine-table th { position: sticky; top: 0; z-index: 1; padding: 12px 8px 8px; background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 400; text-align: left; }
 .mine-table .ghead th { position: static; padding-top: 24px; color: var(--text); font-size: 14px; font-weight: 500; }
