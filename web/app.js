@@ -232,17 +232,18 @@ function progress(codes) {
 
 function cardHtml(c, node, withGroup = false) {
   const k = courses[c] || {};
-  const dots = periodsOf(c).map((p) => `<span class="dot ${p}" title="${vocab(p)}"></span>`).join("");
+  const dots = periodsOf(c).map((p) => `<span class="dot ${p}" title="${vocab(p)}"><span class="sr">${vocab(p)}</span></span>`).join("");
   const slot = [...new Set((k.slots || []).map(shortSlot).filter(Boolean))].join(" ");
   const facts = [k.ects != null ? `${k.ects} ECTS` : "", k.rating != null ? t("rated {n}", { n: fmt(k.rating) }) : ""].filter(Boolean);
   const st = state.status[c];
   if (st) facts.push(`<span class="st">${t(STATUSES[st])}</span>`);
-  return `<div class="card" role="button" tabindex="0" data-code="${c}"${st ? ` data-st="${st}"` : ""}>
-    <div class="top"><span class="code">${c}</span>${dots}<span class="slot">${esc(slot)}</span>${
-      node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="${t("Remove {c}", { c })}">×</button>` : ""}</div>
-    <div class="name">${esc(nameOf(c) || t("Unknown course"))}</div>
-    <div class="facts">${facts.map((f) => (f.startsWith("<") ? f : `<span>${f}</span>`)).join("")}</div>
-    ${withGroup ? `<div class="kind">${laneTitle(node.kind)}</div>` : ""}
+  // The remove button sits beside the open button, not inside it, as buttons must not nest.
+  return `<div class="card" data-code="${c}"${st ? ` data-st="${st}"` : ""}><button class="open">
+    <span class="top"><span class="code">${c}</span>${dots}<span class="slot">${esc(slot)}</span></span>
+    <span class="name">${esc(nameOf(c) || t("Unknown course"))}</span>
+    <span class="facts">${facts.map((f) => (f.startsWith("<") ? f : `<span>${f}</span>`)).join("")}</span>
+    ${withGroup ? `<span class="kind">${laneTitle(node.kind)}</span>` : ""}</button>${
+      node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="${t("Remove {c}", { c })}">×</button>` : ""}
   </div>`;
 }
 
@@ -542,7 +543,7 @@ function openFocus(code) {
   layoutFocus(g, code, chain, onChain(up, down), up);
   g.querySelector(`.card[data-code="${code}"]`).classList.add("focus");
   const selected = g.querySelector(`.card[data-code="${code}"]`);
-  selected.focus({ preventScroll: true });
+  selected.querySelector(".open").focus({ preventScroll: true });
   selected.scrollIntoView({ block: "center", inline: "center" });
   els.board.querySelector(`.card[data-code="${code}"]`)?.scrollIntoView({ block: "center", inline: "center" });
   showTab(tab); // after the layout, which needs the map visible to measure cards
@@ -578,7 +579,7 @@ function layoutFocus(g, code, chain, keep, up) {
   const depths = [...new Set(chain.map((c) => graph.nodes.get(c).depth))].sort((a, b) => a - b);
   const layerOf = (c) => depths.indexOf(graph.nodes.get(c).depth);
   const layers = depths.map(() => []);
-  for (const c of [...chain].sort(byPeriod)) layers[layerOf(c)].push(c);
+  for (const c of chain.toSorted(byPeriod)) layers[layerOf(c)].push(c);
 
   const edges = [], nbr = new Map(chain.map((c) => [c, { prev: [], next: [] }]));
   for (const c of chain) {
@@ -647,7 +648,7 @@ function layoutFocus(g, code, chain, keep, up) {
   // Spread line ends along each card's side, ordered by where the line comes from.
   const centre = (n) => box.get(n).y + box.get(n).h / 2;
   const ports = (n, others) => {
-    const b = box.get(n), sorted = [...others].sort((a, c) => centre(a) - centre(c));
+    const b = box.get(n), sorted = others.toSorted((a, c) => centre(a) - centre(c));
     return new Map(sorted.map((o, i) => [o, b.y + b.h * (0.3 + (0.4 * (i + 1)) / (sorted.length + 1))]));
   };
   const outPorts = new Map(chain.map((c) => [c, ports(c, nbr.get(c).next)]));
@@ -700,8 +701,6 @@ els.focus.addEventListener("mouseout", (e) => {
   if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) { state.hover = null; els.tip.hidden = true; light(null); }
 });
 els.focus.addEventListener("keydown", (e) => {
-  const card = e.target.closest(".card");
-  if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); card.click(); }
   // Arrow keys move between the tabs, as in the ARIA tabs pattern.
   if (e.target.matches("[role=tab]") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
     const names = [...els.focusBody.querySelectorAll("[role=tab]")].map((t) => t.dataset.tab);
@@ -719,8 +718,14 @@ showTheme();
 systemDark.addEventListener("change", showTheme);
 els.theme.addEventListener("click", () => {
   const theme = isDark() ? "light" : "dark";
-  localStorage.setItem("dtu-course-map-theme", theme);
-  document.documentElement.dataset.theme = theme;
+  // Picking the system's own theme drops the override, so the page follows the system again.
+  if (theme === (systemDark.matches ? "dark" : "light")) {
+    localStorage.removeItem("dtu-course-map-theme");
+    delete document.documentElement.dataset.theme;
+  } else {
+    localStorage.setItem("dtu-course-map-theme", theme);
+    document.documentElement.dataset.theme = theme;
+  }
   showTheme();
 });
 
@@ -815,7 +820,7 @@ els.statuses.addEventListener("click", (e) => {
 function renderTopics() {
   els.topics.innerHTML = Object.keys(allTopics()).map((label) => {
     const mine = label in state.myTopics;
-    return `<button class="chip${mine ? " mine" : ""}" data-topic="${esc(label)}" aria-pressed="${state.topics.has(label)}" title="${esc(allTopics()[label])}">${esc(mine ? label : t(label))}${
+    return `<button class="chip${mine ? " mine" : ""}" data-topic="${esc(label)}" aria-pressed="${state.topics.has(label)}"${mine ? ' aria-keyshortcuts="Delete Backspace"' : ""} title="${esc(allTopics()[label])}">${esc(mine ? label : t(label))}${
       mine ? `<span class="x" data-drop-topic aria-hidden="true">×</span>` : ""}</button>`;
   }).join("") + `<input class="topic-add" id="topic-add" placeholder="${t("Add topic: keywords")}" aria-label="${t("Add a topic, keywords separated by commas")}">`;
 }
@@ -920,10 +925,6 @@ els.board.addEventListener("change", (e) => {
   render();
   els.board.querySelector(`[data-browse="${sel.dataset.browse}"]`).focus(); // the re-render replaced it
 });
-els.board.addEventListener("keydown", (e) => {
-  const card = e.target.closest(".card");
-  if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFocus(card.dataset.code); }
-});
 els.scroller.addEventListener("scroll", () => { els.tip.hidden = true; }, { passive: true });
 // D, T and P mark the hovered or keyboard-focused course as done, taking or planned.
 document.addEventListener("keydown", (e) => {
@@ -1000,7 +1001,7 @@ function renderMine() {
       <td><button class="row-remove" data-remove-mark aria-label="${t("Remove {c} from my courses", { c })}">×</button></td>
     </tr>`;
   }
-  els.mineBody.innerHTML = `<table class="mine-table"><thead><tr>${["Status", "Code", "Course", "ECTS", "Study period", "Slot", "Semester", ""].map((h) => `<th>${t(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+  els.mineBody.innerHTML = `<table class="mine-table"><thead><tr>${["Status", "Code", "Course", "ECTS", "Study period", "Slot", "Semester", ""].map((h) => `<th scope="col">${t(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function exportCsv() {

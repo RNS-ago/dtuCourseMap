@@ -54,7 +54,7 @@ a { color: inherit; }
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
-.brand { font-size: 16px; font-weight: 500; padding-bottom: 6px; margin-right: 8px; }
+.brand { margin: 0; font-size: 16px; font-weight: 500; padding-bottom: 6px; margin-right: 8px; }
 .field { display: grid; gap: 4px; }
 .field > span { color: var(--muted); font-size: 12px; }
 .field.grow { flex: 1 1 160px; max-width: 360px; }
@@ -251,7 +251,9 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
 }
 .card:hover { border-color: var(--line-strong); }
-.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card:has(> .open:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card .open { display: grid; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: inherit; }
+.card .open:focus-visible { outline: none; } /* the card draws the ring */
 .card .top { display: flex; align-items: center; gap: 6px; }
 .card .code { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
 .card .slot { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
@@ -280,7 +282,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 }
 .card:hover .remove, .card:focus-within .remove { display: block; }
 .card .remove:hover { background: var(--sunk); color: var(--text); }
-.card:hover .slot:has(+ .remove) { visibility: hidden; }
+.card:hover:has(> .remove) .slot { visibility: hidden; }
 
 /* Dim the content, not the card, so edges never show through a card. */
 .card > * { transition: opacity 160ms var(--ease); }
