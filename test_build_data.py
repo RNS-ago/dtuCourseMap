@@ -1,6 +1,6 @@
 """Run with: python3 test_build_data.py"""
 
-from build_data import parse_programme
+from build_data import codes, parse_programme
 
 
 def row(code):
@@ -40,4 +40,6 @@ assert kinds == {
 assert groups["02203"]["rule"] == "Core competence courses - choose 2 courses", groups["02203"]["rule"]
 assert groups["12100"]["ects"] == 5 and groups["12100"]["slot"] == "Autumn E1A (Mon 8-12)"
 assert parse_programme("<h2>No curriculum here</h2>") is None
+# Letter course codes count; tool names of the same length do not.
+assert codes("01005 or KU011, 23F11 and 41B2A; uses BLAST, HAWC2, MAPLE") == ["01005", "23F11", "41B2A", "KU011"]
 print("ok")

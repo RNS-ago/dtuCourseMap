@@ -46,7 +46,9 @@ def num(value):
 
 
 def codes(value):
-    return sorted(set(re.findall(rf"\b(\d{{5}})\b", value or "")))
+    # Course numbers start with two digits (01005, 23F11, 41B2A) or two letters and three digits (KU011);
+    # not plain [0-9A-Z]{5}, which also matches tool names like BLAST or HAWC2 in the prerequisite text.
+    return sorted(set(re.findall(r"\b(\d{2}[0-9A-Z]{3}|[A-Z]{2}\d{3})\b", value or "")))
 
 
 def load_courses():
