@@ -31,6 +31,7 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+.loading body { visibility: hidden; } /* the background still paints, so there is no white flash */
 body {
   display: grid;
   grid-template-rows: auto 1fr auto;

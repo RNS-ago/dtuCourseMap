@@ -9,6 +9,9 @@
     // Apply a saved theme before first paint to avoid a flash.
     const savedTheme = localStorage.getItem("dtu-course-map-theme");
     if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+    // Hide the page until the deferred scripts have filled it in; DOMContentLoaded fires after them even if one fails.
+    document.documentElement.classList.add("loading");
+    addEventListener("DOMContentLoaded", () => document.documentElement.classList.remove("loading"));
   </script>
   <script src="data.js" defer></script>
   <script src="i18n.js" defer></script>
