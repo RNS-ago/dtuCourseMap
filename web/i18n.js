@@ -32,6 +32,7 @@ const DA = {
     "<kbd>Ctrl</kbd>-klik færdig · <kbd>Shift</kbd>-klik planlagt · <kbd>Ctrl</kbd><kbd>Shift</kbd>-klik i gang · eller hold musen over og tryk <kbd>D</kbd> <kbd>T</kbd> <kbd>P</kbd>",
   "Courses from the": "Kurser fra",
   "scrape of kurser.dtu.dk · Curricula from": "-udtrækket af kurser.dtu.dk · Studieordninger fra",
+  "Code on GitHub": "Kode på GitHub",
   "Course focus": "Kursusfokus",
   "Order by": "Sortér efter",
   "Semester, then study period": "Semester, derefter studieperiode",
