@@ -34,7 +34,7 @@ html, body { height: 100%; margin: 0; }
 .loading body { visibility: hidden; } /* the background still paints, so there is no white flash */
 body {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   background: var(--bg);
   color: var(--text);
   font: 400 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -474,18 +474,12 @@ kbd {
 }
 .card { user-select: none; } /* Shift+click would otherwise select text */
 
-/* Footer */
-.foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  padding: 12px 24px;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-}
-.foot .src { margin-left: auto; }
+/* About: the legend, shortcuts and sources, in a focus-view panel */
+.about .fpanel { max-width: 60ch; }
+.about .fclose { margin-left: auto; }
+.about h3 { margin: 20px 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.about .fbar + h3 { margin-top: 0; }
+.about ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--text-2); line-height: 1.5; }
 .edge { display: inline-block; width: 20px; height: 0; margin-right: 8px; vertical-align: middle; border-top: 1.5px solid var(--text-2); }
 .edge.dashed { border-top-style: dashed; }
 

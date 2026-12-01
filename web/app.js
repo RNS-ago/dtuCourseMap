@@ -717,6 +717,13 @@ els.lang.addEventListener("change", () => {
   location.reload();
 });
 
+// About: the legend, shortcuts and sources. Closes on its × or a click outside the panel.
+els.about = $("about");
+$("about-open").addEventListener("click", () => els.about.showModal());
+els.about.addEventListener("click", (e) => {
+  if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) els.about.close();
+});
+
 // Board events
 // Education picks the level; Programme lists that level's programmes and remembers the last one picked.
 els.education = $("education");
