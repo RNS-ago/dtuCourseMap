@@ -523,17 +523,20 @@ els.programme.innerHTML = programmes.map((p) => `<option>${esc(p.name)}</option>
 els.programme.value = state.programme;
 els.programme.addEventListener("change", () => { state.programme = els.programme.value; els.tip.hidden = true; save(); render(); });
 
+// Put a course on the current map as a free elective, so it can be shown and focused.
+const addElective = (code) => {
+  (state.added[state.programme] ||= []).push(code);
+  save();
+  render();
+};
+
 els.list.innerHTML = Object.entries(courses).filter(([, k]) => k.name)
   .map(([c, k]) => `<option value="${c} ${esc(k.name)}">`).join("");
 els.search.addEventListener("change", () => {
   const code = els.search.value.trim().slice(0, 5).toUpperCase();
   if (!courses[code]) return;
   els.search.value = "";
-  if (!graph.nodes.has(code) || graph.nodes.get(code).kind === "outside") {
-    (state.added[state.programme] ||= []).push(code);
-    save();
-    render();
-  }
+  if (!graph.nodes.has(code) || graph.nodes.get(code).kind === "outside") addElective(code);
   requestAnimationFrame(() => openFocus(code));
 });
 
@@ -690,7 +693,13 @@ els.mine.addEventListener("click", (e) => {
   const remove = e.target.closest("[data-remove-mark]");
   if (remove) return setStatus(remove.closest("tr").dataset.code, null);
   const open = e.target.closest("[data-open]");
-  if (open) { els.mine.close(); openFocus(open.closest("tr").dataset.code); }
+  if (open) {
+    const code = open.closest("tr").dataset.code;
+    els.mine.close();
+    // Marks are shared across programmes, so the course may not be on this map yet.
+    if (!graph.nodes.has(code)) addElective(code);
+    openFocus(code);
+  }
 });
 els.mineBody.addEventListener("change", (e) => {
   const sel = e.target.closest("[data-set]"), code = sel?.closest("tr").dataset.code;
