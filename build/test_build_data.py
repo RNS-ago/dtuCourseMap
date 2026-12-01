@@ -1,7 +1,7 @@
 """Run with: python3 test_build_data.py"""
 
 import build_data
-from build_data import codes, parse_programme, parse_specs, parse_staff, prose
+from build_data import codes, parse_plan, parse_programme, parse_specs, parse_staff, parse_tracks, prose
 
 
 def row(code):
@@ -94,4 +94,31 @@ assert parse_specs(SPECS) == [
 # With no dead link, the side menu isn't followed.
 assert [x["name"] for x in parse_specs(SPECS.replace("old-name", "ai"))] == ["AI and Algorithms"]
 assert parse_specs("<h2>None</h2>") == []
+# Bachelor plans: groups by label; an unlabelled first table is the foundation; earlier intakes are left out.
+PLAN = (
+    "<h2>Studieplan</h2><p>Intro text</p>" + table("01001")
+    + "<p><strong>Retningsspecifikke kurser</strong></p>" + table("02100", "01001")
+    + "<p>Projekter</p><p>Studieleder anbefaler fagprojektet på 4. semester.</p>" + table("02122")
+    + "<h2>Tilvalgskurser</h2><p>Tilvalgskurser kan vælges blandt DTU's kurser, specialkurser og kurser ved andre uddannelsesinstitutioner.</p>"
+    + table("02155")
+    + "<p>1. semester</p>" + table("62531")
+    + "<h2>Studieplan for tidligere årgange</h2><p>1. semester</p>" + table("99999")
+)
+plan = parse_plan(PLAN)
+assert {c: g["kind"] for c, g in plan.items()} == {
+    "01001": "foundation", "02100": "specific", "02122": "project", "02155": "elective", "62531": "plan",
+}, plan
+assert plan["02155"]["rule"] == "Tilvalgskurser" and plan["62531"]["rule"] == "1. semester", plan
+assert parse_plan("<h2>Other</h2>" + table("01001")) is None
+# Tracks: each "X - Programme Specific Courses" block until the next group becomes a specialization.
+TRACKS = (
+    "<h2>Curriculum</h2><p>Programme Specific Courses</p>" + table("01034")
+    + "<p>Living Systems - Programme Specific Courses</p><p>Mandatory:</p>" + table("25106") + "<p>Choose 20 ECTS:</p>" + table("22111")
+    + "<p>Cyber Systems - Programme Specific Courses</p>" + table("02105")
+    + "<p>Projects</p>" + table("10240")
+)
+assert parse_tracks(TRACKS, "u") == [
+    {"name": "Living Systems", "url": "u", "courses": ["25106", "22111"]},
+    {"name": "Cyber Systems", "url": "u", "courses": ["02105"]},
+], parse_tracks(TRACKS, "u")
 print("ok")

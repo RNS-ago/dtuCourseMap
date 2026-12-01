@@ -1,7 +1,10 @@
 const { programmes, courses } = window.DATA;
+// A programme's id is its name, prefixed with its level for bachelors, as BSc and BEng share some names.
+for (const p of programmes) p.id = p.level === "MSc" ? p.name : `${p.level} ${p.name}`;
+const EDUCATIONS = { MSc: "MSc (civilingeniør)", BSc: "BSc (civilbachelor)", BEng: "BEng (diplomingeniør)" };
 
-// Two main categories, each split into sub-groups; free electives and outside prerequisites sit below.
-const LANES = [
+// MSc: two main categories, each split into sub-groups; free electives and outside prerequisites sit below.
+const MSC_LANES = [
   { kind: "innovation1", group: "Polytechnical foundation", title: "Innovation I" },
   { kind: "foundation", group: "Polytechnical foundation", title: "Sustainability" },
   { kind: "innovation", group: "Programme specific", title: "Innovation II" },
@@ -9,6 +12,15 @@ const LANES = [
   { kind: "specific", group: "Programme specific", title: "Programme electives" },
   { kind: "elective", group: "Free electives", title: "Free electives", note: "Any MSc course counts as an elective. Add one with the search above" },
   { kind: "outside", group: "Outside the programme", title: "Builds on", note: "Prerequisites from outside the programme" },
+];
+// Bachelors: each group is its own category. BEng plans list their courses by semester.
+const BACHELOR_LANES = [
+  { kind: "foundation", group: "Polytechnical foundation", title: "Polytechnical foundation" },
+  { kind: "plan", group: "Study plan", title: "Study plan" },
+  { kind: "specific", group: "Programme specific", title: "Programme specific" },
+  { kind: "project", group: "Projects", title: "Projects" },
+  { kind: "elective", group: "Electives", title: "Electives" },
+  MSC_LANES.at(-1),
 ];
 // DTU's teaching periods in calendar order: a 13-week period each semester plus 3-week periods
 // in January, June, July and August.
@@ -25,9 +37,10 @@ const els = {
 
 const saved = JSON.parse(localStorage.getItem("dtu-course-map") || "{}");
 const state = {
-  programme: programmes.some((p) => p.name === saved.programme)
+  programme: programmes.some((p) => p.id === saved.programme)
     ? saved.programme
-    : (programmes.find((p) => p.name.startsWith("Computer Science")) || programmes[0]).name,
+    : (programmes.find((p) => p.name.startsWith("Computer Science")) || programmes[0]).id,
+  lastBy: saved.lastBy || {}, // education -> the programme last picked in it
   added: saved.added || {}, // programme name -> course codes added as electives
   status: saved.status || {}, // course code -> "done" | "taking" | "planned", shared across programmes
   term: saved.term || {}, // course code -> semester it is taken in, such as "E26" for Autumn 2026
@@ -46,7 +59,7 @@ let graph = null; // { nodes: Map(code -> {kind, rule}), preds, succs }
 
 const save = () => localStorage.setItem("dtu-course-map", JSON.stringify({
   programme: state.programme, added: state.added, outside: state.outside, status: state.status, term: state.term,
-  myTopics: state.myTopics, hideOff: state.hideOff, browseBy: state.browse,
+  myTopics: state.myTopics, hideOff: state.hideOff, browseBy: state.browse, lastBy: state.lastBy,
 }));
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -55,12 +68,15 @@ const shortSlot = (s) => s.match(/\b[EF]\d[AB]?\b/)?.[0] || (s.startsWith("3-wee
 const prereqs = (c) => [...(courses[c]?.pre || []), ...(courses[c]?.rec || [])];
 const fmt = (n, digits = 1) => (n == null ? null : n.toFixed(digits));
 
+const programme = () => programmes.find((p) => p.id === state.programme);
+const lanesOf = (p) => (p.level === "MSc" ? MSC_LANES : BACHELOR_LANES);
+
 function buildGraph() {
-  const p = programmes.find((x) => x.name === state.programme);
-  // The foundation block holds the Innovation I courses and the sustainability courses.
-  const kindOf = (c, g) => (g.kind === "foundation" && /innovation/i.test(courses[c]?.name || "") ? "innovation1" : g.kind);
+  const p = programme();
+  // An MSc foundation block holds the Innovation I courses and the sustainability courses.
+  const kindOf = (c, g) => (p.level === "MSc" && g.kind === "foundation" && /innovation/i.test(courses[c]?.name || "") ? "innovation1" : g.kind);
   const nodes = new Map(Object.entries(p.courses).map(([c, g]) => [c, { kind: kindOf(c, g), rule: g.rule }]));
-  for (const c of state.added[p.name] || []) if (!nodes.has(c)) nodes.set(c, { kind: "elective", rule: "Added by you", added: true });
+  for (const c of state.added[p.id] || []) if (!nodes.has(c)) nodes.set(c, { kind: "elective", rule: "Added by you", added: true });
   if (state.outside) {
     for (const c of [...nodes.keys()]) {
       for (const q of prereqs(c)) if (courses[q] && !nodes.has(q)) nodes.set(q, { kind: "outside", rule: "" });
@@ -101,7 +117,7 @@ function buildGraph() {
 }
 
 
-const lane = (kind) => LANES.find((l) => l.kind === kind);
+const lane = (kind) => lanesOf(programme()).find((l) => l.kind === kind);
 const laneTitle = (kind) => (kind === "outside" ? "Outside the programme" : lane(kind).title);
 const fullTitle = (kind) => (lane(kind).group === lane(kind).title || kind === "outside" ? laneTitle(kind) : `${lane(kind).group} · ${lane(kind).title}`);
 
@@ -205,14 +221,14 @@ function homeDept(p) {
   const n = {};
   for (const [c, g] of Object.entries(p.courses)) {
     const d = courses[c]?.institute;
-    if (d && (g.kind === "core" || g.kind === "specific")) n[d] = (n[d] || 0) + 1;
+    if (d && ["core", "specific", "plan"].includes(g.kind)) n[d] = (n[d] || 0) + 1;
   }
   return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || "";
 }
 // What the programme lists under Free electives: the user's choice, or its own department's MSc courses.
 function browsing() {
-  const p = programmes.find((x) => x.name === state.programme);
-  const b = { dept: homeDept(p), level: "MSc", ...state.browse[p.name] };
+  const p = programme();
+  const b = { dept: homeDept(p), level: p.level, ...state.browse[p.id] };
   if (!DEPTS.includes(b.dept)) b.dept = ""; // a saved department may since have been renamed
   return b;
 }
@@ -236,7 +252,7 @@ function render() {
   const shown = new Map([...nodes].filter(([c]) => !state.hideOff || !offFilter(c)));
   const depths = [...new Set([...shown.values()].map((n) => n.depth))].sort((a, b) => a - b);
   const cols = depths.length;
-  const lanes = LANES.filter((l) => l.kind === "elective" || [...shown.values()].some((n) => n.kind === l.kind));
+  const lanes = lanesOf(programme).filter((l) => l.kind === "elective" || [...shown.values()].some((n) => n.kind === l.kind));
   // Cards per lane and depth; wide columns wrap into sub-columns so lanes stay short.
   const cells = lanes.map(() => Array.from({ length: cols }, () => []));
   for (const [c, n] of shown) {
@@ -668,14 +684,33 @@ els.theme.addEventListener("change", () => {
 });
 
 // Board events
-els.programme.innerHTML = programmes.map((p) => `<option>${esc(p.name)}</option>`).join("");
-els.programme.value = state.programme;
-els.programme.addEventListener("change", () => {
-  state.programme = els.programme.value;
+// Education picks the level; Programme lists that level's programmes and remembers the last one picked.
+els.education = $("education");
+els.education.innerHTML = Object.entries(EDUCATIONS).filter(([l]) => programmes.some((p) => p.level === l))
+  .map(([l, label]) => `<option value="${l}">${label}</option>`).join("");
+function renderProgrammes() {
+  const level = programme().level;
+  els.education.value = level;
+  els.programme.innerHTML = programmes.filter((p) => p.level === level)
+    .sort((a, b) => a.name.localeCompare(b.name, "da")) // Danish order, as bachelor names are Danish
+    .map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  els.programme.value = state.programme;
+}
+renderProgrammes();
+function pickProgramme(id) {
+  state.programme = id;
+  state.lastBy[programme().level] = id;
   els.tip.hidden = true;
   save();
   renderSpecs();
   render();
+}
+els.programme.addEventListener("change", () => pickProgramme(els.programme.value));
+els.education.addEventListener("change", () => {
+  const level = els.education.value;
+  const last = programmes.find((p) => p.id === state.lastBy[level] && p.level === level);
+  pickProgramme((last || programmes.find((p) => p.level === level)).id);
+  renderProgrammes();
 });
 
 // Put a course on the current map as a free elective, so it can be shown and focused.
@@ -763,7 +798,7 @@ els.topics.addEventListener("keydown", (e) => {
 // Specializations are suggested course sets within the programme; the list changes with the programme.
 els.specSel = $("spec");
 function renderSpecs() {
-  const specs = programmes.find((p) => p.name === state.programme).specs;
+  const specs = programme().specs;
   state.spec = "";
   els.specSel.disabled = !specs.length;
   els.specSel.innerHTML = specs.length

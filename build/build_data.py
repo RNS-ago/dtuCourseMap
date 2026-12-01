@@ -26,6 +26,13 @@ CACHE = ROOT / ".cache"
 COURSES_URL = "https://raw.githubusercontent.com/JonatanRasmussen/dtu-course-browser/main/website/static/csv_files/course_df.csv"
 STUDENT = "https://student.dtu.dk"
 MSC_INDEX = STUDENT + "/en/programme-specifications/master-of-science-in-engineering"
+# Bachelor study plans are only published in Danish, except General Engineering, which is taught in English.
+BACHELOR_INDEXES = [
+    ("BSc", STUDENT + "/studieordninger/Bachelor", r"/studieordninger/Bachelor/[\w-]+"),
+    ("BSc", STUDENT + "/en/programme-specifications/Bachelor-of-science-in-engineering-1",
+     r"/en/programme-specifications/Bachelor-of-science-in-engineering/[\w-]+"),
+    ("BEng", STUDENT + "/studieordninger/diplomingenioer", r"/studieordninger/diplomingenioer/[\w-]+"),
+]
 CODE = r"[0-9A-Z]{5}"
 INFO_URL = "https://kurser.dtu.dk/course/{}/info?lang=en-GB"
 INFO_WORKERS = 8  # kurser.dtu.dk is a shared service, keep this modest
@@ -193,7 +200,7 @@ def sub_kind(line):
     return None
 
 
-RANK = ["foundation", "core", "innovation", "specific", "elective"]
+RANK = ["foundation", "core", "innovation", "plan", "specific", "project", "elective"]
 
 
 def parse_programme(page):
@@ -279,28 +286,127 @@ def parse_specs(page):
     return specs
 
 
+# Bachelor groups by the label above each table, in Danish and English. A label starts with its keyword,
+# so a note like "the project is taken in the 4th semester" doesn't start a new group.
+PLAN_KINDS = [
+    (r"(det |de )?polyte(k|ch)ni\w* (grundlag|grundfag|foundation)", "foundation"),
+    (r"retningsspecifik|programme specific", "specific"),
+    (r"\bprojekt|\bproject", "project"),
+    (r"\d\.\s*semester", "plan"),
+    (r"valgfri|tilvalg|elective|kandidatkurser|msc-courses", "elective"),
+]
+
+
+PLAN_TOKEN = re.compile(r"<table\b.*?</table>|<strong>.*?</strong>|<p\b[^>]*>.*?</p>|<h[234]\b.*?</h[234]>", re.S)
+
+
+def plan_section(page):
+    """The current study plan on a bachelor page, without the plans for earlier intakes; "" if there is none."""
+    start = re.search(r"<h2[^>]*>\s*(Studieplan|Curriculum)\s*</h2>", page)
+    if not start:
+        return ""
+    stop = re.compile(r"<h2[^>]*>[^<]*(tidligere|previous|Sider under denne|Subpages)", re.I).search(page, start.end())
+    return page[start.start():stop.start() if stop else None]
+
+
+def parse_tracks(page, url):
+    """Tracks as specializations, from labels like "Living Systems - Programme Specific Courses" (General Engineering)."""
+    specs, track = [], None
+    for m in PLAN_TOKEN.finditer(plan_section(page)):
+        frag = m.group(0)
+        if frag.startswith("<table"):
+            if track:
+                track["courses"] += [c for c in re.findall(rf"kurser\.dtu\.dk/course/[^/\"]+/({CODE})", frag) if c not in track["courses"]]
+            continue
+        t = text(frag)
+        named = re.match(r"(.+?)\s+-\s+programme specific courses$", t, re.I)
+        if named:
+            track = {"name": named.group(1), "url": url, "courses": []}
+            specs.append(track)
+        elif any(re.match(pattern, t, re.I) for pattern, _ in PLAN_KINDS):
+            track = None  # the next group, such as Projects, ends the track
+    return [s for s in specs if s["courses"]]
+
+
+def parse_plan(page):
+    """Courses on a bachelor study plan, grouped by the label above each table; plans for earlier intakes are left out."""
+    section = plan_section(page)
+    if not section:
+        return None
+    # Every bachelor plan opens with its polytechnical foundation, which a few pages leave unlabelled.
+    groups, kind, rule = {}, "foundation", ""
+    for m in PLAN_TOKEN.finditer(section):
+        frag = m.group(0)
+        if not frag.startswith("<table"):
+            t = text(frag)
+            found = next((k for pattern, k in PLAN_KINDS if re.match(pattern, t, re.I)), None)
+            if found and (found != kind or len(t) < 80):  # a long note in the same group keeps the heading
+                kind, rule = found, t
+            continue
+        for row in re.findall(r"<tr\b.*?</tr>", frag, re.S):
+            m2 = re.search(rf"kurser\.dtu\.dk/course/[^/\"]+/({CODE})", row)
+            if not m2:
+                continue
+            code = m2.group(1)
+            old = groups.get(code)
+            if old and RANK.index(old["kind"]) <= RANK.index(kind):
+                continue
+            cells = [text(c) for c in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S)]
+            groups[code] = {
+                "kind": kind,
+                "rule": rule[:220],
+                "name": cells[1] if len(cells) > 1 else "",
+                "ects": num(cells[2]) if len(cells) > 2 else None,
+                "slot": cells[4] if len(cells) > 4 else "",
+            }
+    return groups or None
+
+
+def bachelor_programmes():
+    """(level, name, url, page) for each bachelor programme's study plan page."""
+    for level, index_url, pattern in BACHELOR_INDEXES:
+        index = fetch(index_url, f"{level.lower()}_index_{index_url.rsplit('/', 1)[1]}.html")
+        for link in sorted(set(re.findall(rf'href="({pattern})"', index))):
+            slug = link.rsplit("/", 1)[1].lower()
+            home = fetch(STUDENT + link, f"{level.lower()}_{slug}.html")
+            plan = re.search(rf'href="((?:{re.escape(STUDENT)})?{re.escape(link)}/(?:studieplan|current-study-plan))"', home, re.I)
+            if not plan:
+                continue
+            url = plan.group(1) if plan.group(1).startswith("http") else STUDENT + plan.group(1)
+            title = re.search(r"<h1[^>]*>(.*?)</h1>", home, re.S)
+            name = text(title.group(1)) if title else slug
+            name = re.sub(r"^(Bachelor i|Diplomingeniør i)\s+|\s*\(tidligere [^)]*\)", "", name, flags=re.I)
+            yield level, name, url, fetch(url, f"{level.lower()}_{slug}_plan.html")
+
+
 def main():
     courses = load_courses()
+    programmes, skipped = [], []
+
+    def add(level, name, url, groups, specs):
+        if not groups:
+            skipped.append(f"{name} ({level})")
+            return
+        for code, g in groups.items():
+            if code not in courses:
+                courses[code] = {
+                    "name": g["name"], "ects": g["ects"], "level": level, "period": "",
+                    "slots": [g["slot"]] if g["slot"] else [], "pre": [], "rec": [], "votes": 0,
+                }
+            del g["name"], g["ects"], g["slot"]
+        programmes.append({"name": name, "level": level, "url": url, "courses": groups, "specs": specs})
+
     index = fetch(MSC_INDEX, "msc_index.html")
     links = sorted(set(re.findall(r'href="(/en/programme-specifications/Master-of-Science-in-Engineering/[^"#]+)"', index)))
-    programmes, skipped = [], []
     for link in links:
         slug = link.rsplit("/", 1)[1]
         page = fetch(STUDENT + link, f"msc_{slug}.html")
         title = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
         name = text(title.group(1)) if title else slug.replace("-", " ")
         groups = parse_programme(page)
-        if not groups:
-            skipped.append(name)
-            continue
-        for code, g in groups.items():
-            if code not in courses:
-                courses[code] = {
-                    "name": g["name"], "ects": g["ects"], "level": "MSc", "period": "",
-                    "slots": [g["slot"]] if g["slot"] else [], "pre": [], "rec": [], "votes": 0,
-                }
-            del g["name"], g["ects"], g["slot"]
-        programmes.append({"name": name, "url": STUDENT + link, "courses": groups, "specs": parse_specs(page)})
+        add("MSc", name, STUDENT + link, groups, parse_specs(page) if groups else [])
+    for level, name, url, page in bachelor_programmes():
+        add(level, name, url, parse_plan(page), parse_tracks(page, url))
 
     out = {"programmes": programmes, "courses": courses}
     js = "window.DATA = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
