@@ -8,7 +8,8 @@
   --text: light-dark(#1c1c1f, #ececee);
   --text-2: light-dark(#55565c, #a8a9af);
   --muted: light-dark(#8b8c92, #7c7d84);
-  --accent: light-dark(#990000, #e86a62); /* DTU corporate red, lifted for contrast on dark */
+  --dtu-red: #990000; /* DTU corporate red */
+  --accent: light-dark(var(--dtu-red), #e86a62); /* lifted on dark so red lines and text stay readable */
   --autumn: light-dark(#b8742a, #d49b55);
   --spring: light-dark(#4b8a55, #72b07c);
   --january: light-dark(#4f78ad, #7ea2d6);
@@ -57,13 +58,40 @@ select, input[type="text"], input:not([type]) {
   color: var(--text);
   font: inherit;
 }
-#programme { width: 320px; }
+#programme { width: 280px; }
 .theme { margin-left: auto; }
+/* My courses is the bar's one primary action: filled with the accent */
+.mine-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dtu-red);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), transform 120ms var(--ease);
+}
+.mine-open:hover { background: #c41e1e; } /* lighter DTU red; white text still passes contrast */
+.mine-open:active { transform: scale(0.97); }
 select:focus-visible, input:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .chips { display: flex; gap: 4px; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 24px; flex-basis: 100%; }
+/* Status swatch: a small copy of the stripe on marked cards */
+.swatch { width: 3px; height: 12px; border-radius: 2px; flex: none; }
+.swatch.done { background: var(--spring); }
+.swatch.taking { background: var(--accent); }
+.swatch.planned { background: repeating-linear-gradient(var(--text-2) 0 3px, transparent 3px 5px); }
+.swatch.none { width: 8px; height: 8px; border: 1px solid var(--muted); border-radius: 50%; }
+.chip[aria-pressed="true"] .swatch.planned { background: repeating-linear-gradient(var(--surface) 0 3px, transparent 3px 5px); }
+.chip[aria-pressed="true"] .swatch.none { border-color: var(--surface); }
 .chip {
   display: inline-flex;
   align-items: center;
@@ -229,6 +257,24 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 
 .card .kind { font-size: 11px; color: var(--muted); }
 
+/* My status: a stripe on the card's left edge plus a label */
+.card[data-st]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+}
+.card[data-st="done"] { background: var(--sunk); }
+.card[data-st="done"]::before { background: var(--spring); }
+.card[data-st="taking"]::before { background: var(--accent); }
+.card[data-st="planned"]::before { background: repeating-linear-gradient(var(--text-2) 0 4px, transparent 4px 7px); }
+.card .facts .st { margin-left: auto; color: var(--text-2); }
+.colhead.corner { padding-left: 24px; }
+.colhead .mine { font-family: var(--mono); color: var(--text-2); }
+
 /* Focus view: a modal over the blurred map */
 .focus-view {
   width: 100vw;
@@ -282,6 +328,80 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .focus-view[open] .fpanel { animation: none; }
 }
+
+/* My courses side sheet */
+.sheet {
+  width: min(960px, 100vw);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: inherit;
+}
+.sheet::backdrop { background: rgba(0, 0, 0, 0.25); }
+.sheet[open] { display: flex; flex-direction: column; }
+.sbar { display: flex; align-items: end; gap: 16px; padding: 20px 24px 16px; border-bottom: 1px solid var(--line); }
+.sbar > div:first-child { margin-right: auto; }
+.sbar h2 { margin: 0 0 4px; font-size: 20px; font-weight: 500; }
+.sbar .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); min-height: 16px; }
+.sbody { flex: 1; overflow: auto; padding: 0 24px 24px; }
+.sbody .fempty { margin-top: 24px; }
+.mine-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mine-table th { position: sticky; top: 0; z-index: 1; padding: 12px 8px 8px; background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 400; text-align: left; }
+.mine-table .ghead th { position: static; padding-top: 24px; color: var(--text); font-size: 14px; font-weight: 500; }
+.mine-table .ghead .meta { margin-left: 8px; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--muted); }
+.mine-table td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+.mine-table .num { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mine-table select { height: 28px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.mine-table tr[data-st] td:first-child { box-shadow: inset 3px 0 0 var(--text-2); }
+.mine-table tr[data-st="done"] td:first-child { box-shadow: inset 3px 0 0 var(--spring); }
+.mine-table tr[data-st="taking"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.mine-table .cat { color: var(--muted); font-size: 11px; }
+.mine-table .warn { color: var(--accent); }
+.row-remove {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+.row-remove:hover { background: var(--sunk); color: var(--text); }
+.openlink { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.openlink:hover { text-decoration: underline; }
+.mine-open .num {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.22);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: 11px/16px var(--mono);
+  text-align: center;
+}
+.card { user-select: none; } /* Shift+click would otherwise select text */
 
 /* Footer */
 .foot {

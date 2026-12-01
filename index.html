@@ -25,11 +25,7 @@
       <input id="search" list="all-courses" placeholder="Code or name" autocomplete="off">
       <datalist id="all-courses"></datalist>
     </label>
-    <div class="field">
-      <span>Runs in</span>
-      <div id="periods" class="chips"></div>
-    </div>
-    <label class="toggle"><input type="checkbox" id="outside" checked> Prerequisites outside the programme</label>
+    <button class="mine-open" id="mine-open">My courses</button>
     <label class="field theme">
       <span>Theme</span>
       <select id="theme">
@@ -38,6 +34,17 @@
         <option value="dark">Dark</option>
       </select>
     </label>
+    <div class="filters">
+      <div class="field">
+        <span>Runs in</span>
+        <div id="periods" class="chips"></div>
+      </div>
+      <div class="field">
+        <span>My status</span>
+        <div id="statuses" class="chips"></div>
+      </div>
+      <label class="toggle"><input type="checkbox" id="outside" checked> Outside prerequisites</label>
+    </div>
   </header>
 
   <main class="scroller" id="scroller">
@@ -47,7 +54,8 @@
   <footer class="foot">
     <span><span class="edge solid"></span>Mandatory prerequisite</span>
     <span><span class="edge dashed"></span>Recommended prerequisite</span>
-    <span>Hover a course to trace it, click to focus</span>
+    <span>Hover to trace, click to focus</span>
+    <span class="keys"><kbd>Ctrl</kbd> click done · <kbd>Shift</kbd> click planned · <kbd>Ctrl</kbd><kbd>Shift</kbd> click taking · or hover and press <kbd>D</kbd> <kbd>T</kbd> <kbd>P</kbd></span>
     <span class="src">Courses from the <a href="https://github.com/JonatanRasmussen/dtu-course-browser">dtu-course-browser</a> scrape of kurser.dtu.dk · Curricula from <a id="spec-link" href="https://student.dtu.dk/en/programme-specifications/master-of-science-in-engineering">student.dtu.dk</a></span>
   </footer>
 
@@ -55,6 +63,27 @@
     <div class="fscroll" id="focus-scroll">
       <div class="fpanel" id="focus-body"></div>
     </div>
+  </dialog>
+
+  <dialog class="sheet" id="mine" aria-labelledby="mine-title">
+    <header class="sbar">
+      <div>
+        <h2 id="mine-title">My courses</h2>
+        <div class="meta" id="mine-total"></div>
+      </div>
+      <label class="field">
+        <span>Order by</span>
+        <select id="mine-order">
+          <option value="term">Semester, then study period</option>
+          <option value="period">Study period</option>
+          <option value="status">Status</option>
+        </select>
+      </label>
+      <button class="close" id="mine-export">Export CSV</button>
+      <button class="close" id="mine-clear">Clear all</button>
+      <button class="close" data-close>Close</button>
+    </header>
+    <div class="sbody" id="mine-body"></div>
   </dialog>
 
   <div class="tip" id="tip" role="tooltip" hidden></div>

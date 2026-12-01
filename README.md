@@ -7,6 +7,10 @@ A map of the courses in a DTU MSc programme for choosing a study plan. Open `ind
 - A coloured dot marks the semester a course runs in. The timetable slot, such as `E2B`, sits in the card's top-right corner.
 - Hovering a course shows its time slots, evaluation ratings, grades and prerequisites, and traces its prerequisite chain in both directions.
 - Clicking a course opens a focus view over the blurred map. The view shows the course, everything it builds on to the left, and everything it leads to on the right. Click a course there to refocus on it. Press Esc, or click the selected course again, to close.
+- In the focus view, mark a course as Done, Taking or Planned. Marked cards get a coloured stripe and a label, and each category shows ECTS totals for done, taking and planned courses. The marks are saved in the browser and shared across programmes.
+- The "Runs in" and "My status" filters dim courses that don't match. Pick several chips in one filter to see any of them. With both filters on, a course has to match both.
+- Shortcuts: Ctrl+click (Cmd+click on a Mac) marks a course done, Shift+click marks it planned, and Ctrl+Shift+click marks it as taking. You can also hover a course, or focus it with Tab, and press D, T or P. Repeating a shortcut clears the mark.
+- My courses lists every marked course. Each course starts in the nearest semester it runs in. For done courses that's the current semester or an earlier one, and for taking and planned courses it's the current semester or a later one. You can change it, and order the list by semester then study period, by study period, or by status. Following DTU's study rules, an Autumn semester runs September to January and a Spring semester runs February to August. A row is flagged when its semester doesn't match when the course runs. Export CSV downloads the list, and Clear all removes every mark after you confirm.
 - The theme follows the system setting, and the Theme menu can force light or dark.
 - Use the search box to jump to a course. A course that isn't in the programme gets added to Electives. Added courses are saved in the browser.
 

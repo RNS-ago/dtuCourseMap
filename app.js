@@ -10,14 +10,17 @@ const LANES = [
   { kind: "elective", group: "Free electives", title: "Free electives", note: "Any MSc course counts as an elective. Add one with the search above" },
   { kind: "outside", group: "Outside the programme", title: "Builds on", note: "Prerequisites from outside the programme" },
 ];
-const PERIODS = ["Autumn", "Spring", "January", "June", "Summer"];
-const PERIOD_ORDER = { Autumn: 0, January: 1, Spring: 2, June: 3, July: 4, August: 4 };
+// DTU's teaching periods in calendar order: a 13-week period each semester plus 3-week periods
+// in January, June, July and August.
+const PERIODS = ["Autumn", "January", "Spring", "June", "July", "August"];
+const PERIOD_ORDER = { Autumn: 0, January: 1, Spring: 2, June: 3, July: 4, August: 5 };
 
 const $ = (id) => document.getElementById(id);
 const els = {
   programme: $("programme"), search: $("search"), list: $("all-courses"), periods: $("periods"),
   outside: $("outside"), board: $("board"), scroller: $("scroller"), tip: $("tip"), spec: $("spec-link"),
   theme: $("theme"), focus: $("focus"), focusBody: $("focus-body"),
+  mine: $("mine"), mineOpen: $("mine-open"), mineBody: $("mine-body"), mineOrder: $("mine-order"), mineTotal: $("mine-total"),
 };
 
 const saved = JSON.parse(localStorage.getItem("dtu-course-map") || "{}");
@@ -26,14 +29,18 @@ const state = {
     ? saved.programme
     : (programmes.find((p) => p.name.startsWith("Computer Science")) || programmes[0]).name,
   added: saved.added || {}, // programme name -> course codes added as electives
+  status: saved.status || {}, // course code -> "done" | "taking" | "planned", shared across programmes
+  term: saved.term || {}, // course code -> semester it is taken in, such as "E26" for Autumn 2026
+  hover: null, // card under the pointer, for the D/T/P keys
   outside: saved.outside ?? true,
   periods: new Set(),
+  statuses: new Set(), // status filter; "none" stands for courses not marked
   focus: null, // course shown in the focus view
 };
 let graph = null; // { nodes: Map(code -> {kind, rule}), preds, succs }
 
 const save = () => localStorage.setItem("dtu-course-map", JSON.stringify({
-  programme: state.programme, added: state.added, outside: state.outside,
+  programme: state.programme, added: state.added, outside: state.outside, status: state.status, term: state.term,
 }));
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -82,16 +89,96 @@ const lane = (kind) => LANES.find((l) => l.kind === kind);
 const laneTitle = (kind) => (kind === "outside" ? "Outside the programme" : lane(kind).title);
 const fullTitle = (kind) => (lane(kind).group === lane(kind).title || kind === "outside" ? laneTitle(kind) : `${lane(kind).group} · ${lane(kind).title}`);
 
+const STATUSES = { done: "Done", taking: "Taking", planned: "Planned" };
+
+// Semesters per DTU study rules: Autumn runs September to January, Spring runs February to August.
+const TERMS = (() => {
+  const y = new Date().getFullYear(), out = [];
+  for (let a = y - 5; a <= y + 3; a++) {
+    const yy = String(a % 100).padStart(2, "0");
+    out.push([`F${yy}`, `Spring ${a} + June–August`], [`E${yy}`, `Autumn ${a} + January`]);
+  }
+  return out;
+})();
+const termLabel = (t) => TERMS.find(([v]) => v === t)?.[1] || "";
+
+// The semester running today: September to January is Autumn (January counts with the Autumn before it),
+// February to August is Spring.
+function currentTerm(now = new Date()) {
+  const m = now.getMonth() + 1, y = now.getFullYear();
+  const yy = (n) => String(n % 100).padStart(2, "0");
+  return m >= 9 ? `E${yy(y)}` : m === 1 ? `E${yy(y - 1)}` : `F${yy(y)}`;
+}
+console.assert(currentTerm(new Date(2026, 11, 1)) === "E26" && currentTerm(new Date(2027, 0, 15)) === "E26"
+  && currentTerm(new Date(2027, 1, 2)) === "F27" && currentTerm(new Date(2027, 7, 20)) === "F27", "currentTerm");
+
+// Can the course be taken in this semester? Autumn covers January, Spring covers June to August.
+// Courses without a known study period fit anywhere.
+function fits(c, t) {
+  const ps = periodsOf(c);
+  const ok = t[0] === "E" ? ["Autumn", "January"] : ["Spring", "June", "July", "August"];
+  return !ps.length || ps.some((p) => ok.includes(p));
+}
+
+// Default semester: the current one if the course runs then, otherwise the nearest one it runs in,
+// looking back for done courses and forward for the rest.
+function defaultTerm(c, st) {
+  const cur = TERMS.findIndex(([v]) => v === currentTerm()), step = st === "done" ? -1 : 1;
+  for (let i = cur; i >= 0 && i < TERMS.length; i += step) if (fits(c, TERMS[i][0])) return TERMS[i][0];
+  return currentTerm();
+}
+
+// Done courses sit in the current or an earlier semester; taking and planned in the current or a later one.
+const allowedTerms = (st) => {
+  const cur = TERMS.findIndex(([v]) => v === currentTerm());
+  return st === "done" ? TERMS.slice(0, cur + 1) : TERMS.slice(cur);
+};
+const allowed = (st, t) => allowedTerms(st).some(([v]) => v === t);
+
+// Saved marks with no semester, one outside their status's range, or one the course doesn't run in get a default.
+for (const [c, st] of Object.entries(state.status)) {
+  const t = state.term[c];
+  if (!t || !allowed(st, t) || !fits(c, t)) state.term[c] = defaultTerm(c, st);
+}
+
+// Ctrl or Cmd marks done, Shift marks planned, both mark taking.
+const shortcut = (e) => {
+  const ctrl = e.ctrlKey || e.metaKey;
+  return ctrl && e.shiftKey ? "taking" : ctrl ? "done" : e.shiftKey ? "planned" : null;
+};
+
+// Setting the status a course already has clears it.
+function setStatus(code, st) {
+  if (!st || state.status[code] === st) { delete state.status[code]; delete state.term[code]; }
+  else {
+    state.status[code] = st;
+    if (!allowed(st, state.term[code])) state.term[code] = defaultTerm(code, st);
+  }
+  save();
+  render();
+  if (state.focus) openFocus(state.focus);
+  if (els.mine.open) renderMine();
+}
+
+// "10 ECTS done · 5 taking" for a list of courses; empty when nothing is marked.
+function progress(codes) {
+  const sum = (st) => codes.filter((c) => state.status[c] === st).reduce((n, c) => n + (courses[c]?.ects || 0), 0);
+  const parts = Object.keys(STATUSES).map((st) => [st, sum(st)]).filter(([, n]) => n);
+  return parts.map(([st, n], i) => `${n}${i === 0 ? " ECTS" : ""} ${st}`).join(" · ");
+}
+
 function cardHtml(c, node, withGroup = false) {
   const k = courses[c] || {};
   const dots = periodsOf(c).map((p) => `<span class="dot ${p}" title="${p}"></span>`).join("");
   const slot = [...new Set((k.slots || []).map(shortSlot).filter(Boolean))].join(" ");
   const facts = [k.ects != null ? `${k.ects} ECTS` : "", k.rating != null ? `rated ${fmt(k.rating)}` : ""].filter(Boolean);
-  return `<div class="card" role="button" tabindex="0" data-code="${c}">
+  const st = state.status[c];
+  if (st) facts.push(`<span class="st">${STATUSES[st]}</span>`);
+  return `<div class="card" role="button" tabindex="0" data-code="${c}"${st ? ` data-st="${st}"` : ""}>
     <div class="top"><span class="code">${c}</span>${dots}<span class="slot">${esc(slot)}</span>${
       node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="Remove ${c}">×</button>` : ""}</div>
     <div class="name">${esc(k.name || "Unknown course")}</div>
-    <div class="facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
+    <div class="facts">${facts.map((f) => (f.startsWith("<") ? f : `<span>${f}</span>`)).join("")}</div>
     ${withGroup ? `<div class="kind">${laneTitle(node.kind)}</div>` : ""}
   </div>`;
 }
@@ -113,18 +200,22 @@ function render() {
   }
   const sub = Array.from({ length: cols }, (_, d) => subCols(Math.max(...cells.map((r) => r[d].length))));
 
-  let html = `<div class="colhead corner"></div>`;
+  const mine = progress(Object.keys(state.status));
+  const n = Object.keys(state.status).length;
+  els.mineOpen.innerHTML = `My courses${n ? ` <span class="num">${n}</span>` : ""}`;
+  let html = `<div class="colhead corner">${mine ? `<span class="mine">${mine}</span>` : ""}</div>`;
   for (let d = 0; d < cols; d++) html += `<div class="colhead">${d === 0 ? "No prerequisites" : `${d} ${d === 1 ? "course" : "courses"} before`}</div>`;
   lanes.forEach((l, li) => {
     const codes = cells[li].flat();
     if (l.group !== lanes[li - 1]?.group && l.group !== l.title && l.kind !== "outside") {
-      const count = lanes.filter((x) => x.group === l.group).reduce((n, x) => n + cells[lanes.indexOf(x)].flat().length, 0);
-      html += `<div class="grouphead"><div><h2>${l.group}</h2><span class="meta">${count} ${count === 1 ? "course" : "courses"}</span></div></div>`;
+      const groupCodes = lanes.filter((x) => x.group === l.group).flatMap((x) => cells[lanes.indexOf(x)].flat());
+      const count = groupCodes.length, done = progress(groupCodes);
+      html += `<div class="grouphead"><div><h2>${l.group}</h2><span class="meta">${count} ${count === 1 ? "course" : "courses"}${done ? ` · ${done}` : ""}</span></div></div>`;
     }
     const rules = [...new Set(codes.map((c) => nodes.get(c).rule).filter(Boolean))];
     const note = l.note || (rules.length === 1 ? rules[0] : "");
     const solo = l.group === l.title || l.kind === "outside" ? " solo" : ""; // a lane that is its own category
-    html += `<div class="lanehead${solo}"><h2>${l.title}</h2><div class="meta">${codes.length} ${codes.length === 1 ? "course" : "courses"}</div>${note ? `<p>${esc(note)}</p>` : ""}</div>`;
+    html += `<div class="lanehead${solo}"><h2>${l.title}</h2><div class="meta">${codes.length} ${codes.length === 1 ? "course" : "courses"}</div>${progress(codes) ? `<div class="meta">${progress(codes)}</div>` : ""}${note ? `<p>${esc(note)}</p>` : ""}</div>`;
     for (let d = 0; d < cols; d++) {
       const list = cells[li][d].sort(byPeriod);
       html += `<div class="cell${solo}" style="--sub:${sub[d]}">${list.map((c) => cardHtml(c, nodes.get(c))).join("")}</div>`;
@@ -132,7 +223,7 @@ function render() {
   });
   els.board.style.gridTemplateColumns = `256px repeat(${cols}, auto)`;
   els.board.innerHTML = html + `<svg class="edges" id="edges"></svg>`;
-  applyPeriods();
+  applyFilters();
   requestAnimationFrame(drawEdges);
 }
 
@@ -203,10 +294,14 @@ function trace(code) {
   for (const p of els.board.querySelectorAll(".edges path")) p.classList.toggle("on", chain(p.dataset.from, p.dataset.to));
 }
 
-function applyPeriods() {
+// Dim cards that miss an active filter; with both filters on, a card must match both.
+function applyFilters() {
   for (const e of document.querySelectorAll(".card")) {
-    const ps = periodsOf(e.dataset.code).map((p) => (p === "July" || p === "August" ? "Summer" : p));
-    e.classList.toggle("off", state.periods.size > 0 && !ps.some((p) => state.periods.has(p)));
+    const ps = periodsOf(e.dataset.code);
+    const st = state.status[e.dataset.code] || "none";
+    const offPeriod = state.periods.size > 0 && !ps.some((p) => state.periods.has(p));
+    const offStatus = state.statuses.size > 0 && !state.statuses.has(st);
+    e.classList.toggle("off", offPeriod || offStatus);
   }
 }
 
@@ -219,6 +314,7 @@ function tipHtml(c) {
   return `<h3>${esc(k.name || "Unknown course")}</h3>
     <div class="sub">${c} · ${k.ects ?? "?"} ECTS${k.level ? ` · ${k.level}` : ""}${k.language ? ` · ${esc(k.language)}` : ""}</div>
     <dl>
+      ${state.status[c] ? row("Status", STATUSES[state.status[c]]) : ""}
       ${row("Semester", esc(k.period || null))}
       ${row("Time slot", k.slots?.length ? k.slots.map(esc).join("<br>") : null)}
       ${row("Rating", k.rating == null ? null : `${score(k.rating)} · <span class="num">${k.votes.toLocaleString("en")}</span> votes`)}
@@ -261,6 +357,8 @@ function openFocus(code) {
     <header class="fbar">
       <div><div class="fcode">${code} · ${fullTitle(graph.nodes.get(code).kind)}</div><h2>${esc(k.name)}</h2></div>
       <a class="link" href="https://kurser.dtu.dk/course/${code}" target="_blank" rel="noopener">Open on kurser.dtu.dk</a>
+      <div class="chips" role="group" aria-label="My status">${Object.entries(STATUSES).map(([st, label]) =>
+        `<button class="chip" data-status="${st}" aria-pressed="${state.status[code] === st}">${label}</button>`).join("")}</div>
       <button class="close" data-close>Close</button>
     </header>
     ${chain.length === 1 ? `<p class="fempty">No prerequisites or follow-up courses on this map</p>` : ""}
@@ -270,7 +368,7 @@ function openFocus(code) {
     els.focus.append(els.tip); // the tooltip must sit in the dialog to appear above it
     els.focus.showModal();
   }
-  applyPeriods();
+  applyFilters();
   const g = $("fgraph");
   layoutFocus(g, code, chain, onChain(up, down), up);
   g.querySelector(`.card[data-code="${code}"]`).classList.add("focus");
@@ -385,7 +483,10 @@ els.focus.addEventListener("close", () => {
   trace(null);
 });
 els.focus.addEventListener("click", (e) => {
+  const set = e.target.closest("[data-status]");
+  if (set) return setStatus(state.focus, set.dataset.status);
   const card = e.target.closest(".card");
+  if (card && shortcut(e)) return setStatus(card.dataset.code, shortcut(e));
   if (card) return card.dataset.code === state.focus ? els.focus.close() : openFocus(card.dataset.code);
   if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) els.focus.close();
 });
@@ -396,9 +497,12 @@ const light = (code) => {
   g.classList.toggle("hot", !!code);
   for (const p of g.querySelectorAll(".edges path")) p.classList.toggle("lit", p.dataset.from === code || p.dataset.to === code);
 };
-els.focus.addEventListener("mouseover", (e) => { const c = e.target.closest(".card"); if (c) { showTip(c); light(c.dataset.code); } });
+els.focus.addEventListener("mouseover", (e) => {
+  const c = e.target.closest(".card");
+  if (c) { state.hover = c.dataset.code; showTip(c); light(c.dataset.code); }
+});
 els.focus.addEventListener("mouseout", (e) => {
-  if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) { els.tip.hidden = true; light(null); }
+  if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) { state.hover = null; els.tip.hidden = true; light(null); }
 });
 els.focus.addEventListener("keydown", (e) => {
   const card = e.target.closest(".card");
@@ -434,14 +538,26 @@ els.search.addEventListener("change", () => {
 });
 
 els.periods.innerHTML = PERIODS.map((p) =>
-  `<button class="chip" data-period="${p}" aria-pressed="false"><span class="dot ${p === "Summer" ? "June" : p}"></span>${p}</button>`).join("");
+  `<button class="chip" data-period="${p}" aria-pressed="false"><span class="dot ${p}"></span>${p}</button>`).join("");
 els.periods.addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
   if (!b) return;
   const p = b.dataset.period;
   state.periods.has(p) ? state.periods.delete(p) : state.periods.add(p);
   b.setAttribute("aria-pressed", state.periods.has(p));
-  applyPeriods();
+  applyFilters();
+});
+
+els.statuses = $("statuses");
+els.statuses.innerHTML = [...Object.entries(STATUSES), ["none", "Not marked"]].map(([st, label]) =>
+  `<button class="chip" data-filter-status="${st}" aria-pressed="false"><span class="swatch ${st}"></span>${label}</button>`).join("");
+els.statuses.addEventListener("click", (e) => {
+  const b = e.target.closest(".chip");
+  if (!b) return;
+  const st = b.dataset.filterStatus;
+  state.statuses.has(st) ? state.statuses.delete(st) : state.statuses.add(st);
+  b.setAttribute("aria-pressed", state.statuses.has(st));
+  applyFilters();
 });
 
 els.outside.checked = state.outside;
@@ -450,11 +566,12 @@ els.outside.addEventListener("change", () => { state.outside = els.outside.check
 els.board.addEventListener("mouseover", (e) => {
   const card = e.target.closest(".card");
   if (!card) return;
+  state.hover = card.dataset.code;
   showTip(card);
   trace(card.dataset.code);
 });
 els.board.addEventListener("mouseout", (e) => {
-  if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) hideTip();
+  if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) { state.hover = null; hideTip(); }
 });
 els.board.addEventListener("focusin", (e) => {
   const card = e.target.closest(".card");
@@ -471,13 +588,120 @@ els.board.addEventListener("click", (e) => {
     return;
   }
   const card = e.target.closest(".card");
-  if (card) openFocus(card.dataset.code);
+  if (card && shortcut(e)) setStatus(card.dataset.code, shortcut(e));
+  else if (card) openFocus(card.dataset.code);
 });
 els.board.addEventListener("keydown", (e) => {
   const card = e.target.closest(".card");
   if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFocus(card.dataset.code); }
 });
 els.scroller.addEventListener("scroll", () => { els.tip.hidden = true; }, { passive: true });
+// D, T and P mark the hovered or keyboard-focused course as done, taking or planned.
+document.addEventListener("keydown", (e) => {
+  const st = { d: "done", t: "taking", p: "planned" }[e.key.toLowerCase()];
+  if (!st || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, select, textarea, dialog.sheet")) return;
+  const code = document.activeElement?.closest?.(".card")?.dataset.code || state.hover;
+  if (code) setStatus(code, st);
+});
+
+// My courses: every marked course, grouped and ordered by semester, study period or status.
+const termIndex = (c) => { const i = TERMS.findIndex(([v]) => v === state.term[c]); return i < 0 ? 1e6 : i; };
+const periodIndex = (c) => PERIOD_ORDER[periodsOf(c)[0]] ?? 9;
+const ORDERS = {
+  term: { key: (c) => [termIndex(c), periodIndex(c)], group: (c) => termLabel(state.term[c]) || "No semester set" },
+  period: { key: (c) => [periodIndex(c), termIndex(c)], group: (c) => periodsOf(c)[0] || "No study period" },
+  status: { key: (c) => [Object.keys(STATUSES).indexOf(state.status[c]), termIndex(c), periodIndex(c)], group: (c) => STATUSES[state.status[c]] },
+};
+const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+
+function mineSorted() {
+  const { key } = ORDERS[els.mineOrder.value];
+  return Object.keys(state.status).sort((a, b) => cmp(key(a), key(b)) || a.localeCompare(b));
+}
+
+const category = (c) => (graph.nodes.has(c) ? fullTitle(graph.nodes.get(c).kind) : "Not in this programme");
+const slotsOf = (c) => [...new Set((courses[c]?.slots || []).map(shortSlot).filter(Boolean))].join(" ");
+
+// Warn when the chosen semester can't hold the course: Autumn covers January, Spring covers June to August.
+function clash(c) {
+  const t = state.term[c];
+  return !t || fits(c, t) ? "" : `Runs in ${periodsOf(c).join(" and ")}, not ${t[0] === "E" ? "Autumn" : "Spring"}`;
+}
+
+function renderMine() {
+  const codes = mineSorted(), { group } = ORDERS[els.mineOrder.value];
+  els.mineTotal.textContent = progress(codes);
+  if (!codes.length) {
+    els.mineBody.innerHTML = `<p class="fempty">No courses marked yet. Ctrl+click a course to mark it done, Shift+click to plan it, or press D, T or P while hovering it</p>`;
+    return;
+  }
+  const opt = (value, label, current) => `<option value="${value}"${value === current ? " selected" : ""}>${label}</option>`;
+  let rows = "", last = null;
+  for (const c of codes) {
+    const g = group(c);
+    if (g !== last) {
+      const ects = codes.filter((x) => group(x) === g).reduce((n, x) => n + (courses[x]?.ects || 0), 0);
+      rows += `<tr class="ghead"><th colspan="8">${esc(g)} <span class="meta">${ects} ECTS</span></th></tr>`;
+      last = g;
+    }
+    const k = courses[c] || {};
+    rows += `<tr data-code="${c}" data-st="${state.status[c]}">
+      <td><select data-set="status" aria-label="Status of ${c}">${Object.entries(STATUSES).map(([v, l]) => opt(v, l, state.status[c])).join("")}</select></td>
+      <td class="num">${c}</td>
+      <td><button class="openlink" data-open>${esc(k.name || "Unknown course")}</button><div class="cat">${esc(category(c))}${clash(c) ? ` · <span class="warn">${clash(c)}</span>` : ""}</div></td>
+      <td class="num">${k.ects ?? ""}</td>
+      <td>${esc(k.period || "")}</td>
+      <td class="num">${esc(slotsOf(c))}</td>
+      <td><select data-set="term" aria-label="Semester for ${c}">${allowedTerms(state.status[c]).map(([v, l]) => opt(v, l, state.term[c])).join("")}</select></td>
+      <td><button class="row-remove" data-remove-mark aria-label="Remove ${c} from my courses">×</button></td>
+    </tr>`;
+  }
+  els.mineBody.innerHTML = `<table class="mine-table"><thead><tr><th>Status</th><th>Code</th><th>Course</th><th>ECTS</th><th>Study period</th><th>Slot</th><th>Semester</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function exportCsv() {
+  const head = ["Status", "Semester", "Study period", "Code", "Name", "ECTS", "Time slot", "Category", "Rating"];
+  const rows = mineSorted().map((c) => {
+    const k = courses[c] || {};
+    return [STATUSES[state.status[c]], termLabel(state.term[c]), k.period, c, k.name, k.ects, (k.slots || []).join("; "), category(c), k.rating];
+  });
+  const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" })); // BOM so Excel reads æøå
+  a.download = "my-dtu-courses.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+els.mineOpen.addEventListener("click", () => { renderMine(); els.mine.showModal(); });
+els.mineOrder.addEventListener("change", renderMine);
+$("mine-export").addEventListener("click", exportCsv);
+$("mine-clear").addEventListener("click", () => {
+  const n = Object.keys(state.status).length;
+  if (!n || !confirm(`Remove all ${n} ${n === 1 ? "course" : "courses"} from My courses? This can't be undone. Export the CSV first if you want a copy.`)) return;
+  state.status = {};
+  state.term = {};
+  save();
+  render();
+  renderMine();
+});
+els.mine.addEventListener("click", (e) => {
+  if (e.target === els.mine || e.target.closest("[data-close]")) return els.mine.close();
+  const remove = e.target.closest("[data-remove-mark]");
+  if (remove) return setStatus(remove.closest("tr").dataset.code, null);
+  const open = e.target.closest("[data-open]");
+  if (open) { els.mine.close(); openFocus(open.closest("tr").dataset.code); }
+});
+els.mineBody.addEventListener("change", (e) => {
+  const sel = e.target.closest("[data-set]"), code = sel?.closest("tr").dataset.code;
+  if (!sel) return;
+  if (sel.dataset.set === "term") {
+    sel.value ? (state.term[code] = sel.value) : delete state.term[code];
+    save();
+    renderMine();
+  } else setStatus(code, sel.value);
+});
+
 addEventListener("resize", () => {
   drawEdges();
   if (state.focus) openFocus(state.focus);
