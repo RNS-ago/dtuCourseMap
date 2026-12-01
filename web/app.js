@@ -308,7 +308,6 @@ function applyFilters() {
 function tipHtml(c) {
   const k = courses[c] || {}, node = graph.nodes.get(c);
   const row = (label, value) => `<dt>${label}</dt><dd>${value ?? "No data"}</dd>`;
-  const named = (codes) => codes.map((q) => `<span class="num">${q}</span> ${esc(courses[q]?.name || "retired course")}`).join("<br>");
   const score = (v) => (v == null ? null : `<span class="num">${v.toFixed(2)}</span> / 5`);
   const hint = c === state.focus ? "Click again or press Esc to close" : "Click to focus";
   return `<h3>${esc(k.name || "Unknown course")}</h3>
@@ -323,8 +322,6 @@ function tipHtml(c) {
       ${row("Avg grade", k.grade == null ? null : `<span class="num">${fmt(k.grade)}</span>`)}
       ${row("Failed", k.failed == null ? null : `<span class="num">${fmt(k.failed)}</span> %`)}
       ${k.exam ? row("Exam", esc(k.exam)) : ""}
-      ${k.pre?.length ? row("Requires", named(k.pre)) : ""}
-      ${k.rec?.length ? row("Recommends", named(k.rec)) : ""}
     </dl>
     ${node.rule ? `<p class="group">${esc(node.rule)}</p>` : ""}
     <div class="hint">${hint}</div>`;
