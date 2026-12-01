@@ -676,7 +676,61 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// Rows of fields from CSV text. Quoted fields may hold the separator, "" and line breaks.
+function parseCsv(text, sep = ",") {
+  const rows = [[]];
+  let f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { f += '"'; i++; }
+      else if (ch === '"') q = false;
+      else f += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === sep) { rows.at(-1).push(f); f = ""; }
+    else if (ch === "\n") { rows.at(-1).push(f.replace(/\r$/, "")); f = ""; rows.push([]); }
+    else f += ch;
+  }
+  rows.at(-1).push(f.replace(/\r$/, ""));
+  return rows;
+}
+console.assert(JSON.stringify(parseCsv('"a","b, ""c"""\r\n"x\ny",2\r\n')) === JSON.stringify([["a", 'b, "c"'], ["x\ny", "2"], [""]]), "parseCsv");
+
+// Reads back a CSV from Export CSV. Its rows replace the marks of the same courses; other marks stay.
+function importCsv(text) {
+  text = text.replace(/^﻿/, "");
+  const first = text.slice(0, text.indexOf("\n"));
+  // Excel in a Danish locale saves with semicolons.
+  const [head, ...rows] = parseCsv(text, first.includes(";") && !first.includes(",") ? ";" : ",");
+  const col = (name) => head.findIndex((h) => h.trim() === name);
+  const iStatus = col("Status"), iCode = col("Code"), iTerm = col("Semester");
+  if (iStatus < 0 || iCode < 0) return alert("This file has no Status and Code columns. Choose a CSV made with Export CSV.");
+  let n = 0, skipped = 0;
+  for (const r of rows) {
+    if (r.every((v) => !v.trim())) continue;
+    let c = (r[iCode] || "").trim().toUpperCase();
+    if (/^\d{1,4}$/.test(c)) c = c.padStart(5, "0"); // Excel drops leading zeros
+    const st = (r[iStatus] || "").trim().toLowerCase();
+    if (!courses[c] || !Object.hasOwn(STATUSES, st)) { skipped++; continue; }
+    const t = TERMS.find(([, l]) => l === (r[iTerm] || "").trim())?.[0];
+    state.status[c] = st;
+    state.term[c] = t && allowed(st, t) && fits(c, t) ? t : defaultTerm(c, st);
+    n++;
+  }
+  save();
+  render();
+  if (state.focus) openFocus(state.focus);
+  renderMine();
+  alert(`Imported ${n} ${n === 1 ? "course" : "courses"}.${skipped ? ` Skipped ${skipped} ${skipped === 1 ? "row" : "rows"} with an unknown course code or status.` : ""}`);
+}
+
 els.mineOpen.addEventListener("click", () => { renderMine(); els.mine.showModal(); });
+$("mine-import").addEventListener("click", () => $("mine-file").click());
+$("mine-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = ""; // so picking the same file again fires change
+  if (file) importCsv(await file.text());
+});
 els.mineOrder.addEventListener("change", renderMine);
 $("mine-export").addEventListener("click", exportCsv);
 $("mine-clear").addEventListener("click", () => {
