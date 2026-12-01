@@ -16,6 +16,7 @@ const DA = {
   "My courses": "Mine kurser",
   "Dark theme": "Mørkt tema",
   "Language": "Sprog",
+  "Filters": "Filtre",
   "Runs in": "Udbydes i",
   "My status": "Min status",
   "Topic": "Emne",

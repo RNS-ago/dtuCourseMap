@@ -66,7 +66,7 @@ select, input[type="text"], input:not([type]) {
 #programme { width: 280px; }
 .lang { margin-left: auto; width: auto; }
 /* Theme toggle: the moon switches to dark, the sun back to light */
-.theme-toggle {
+.theme-toggle, .bar-collapse {
   display: grid;
   place-items: center;
   width: 32px;
@@ -78,8 +78,8 @@ select, input[type="text"], input:not([type]) {
   color: var(--text-2);
   cursor: pointer;
 }
-.theme-toggle:hover { color: var(--text); }
-.theme-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.theme-toggle:hover, .bar-collapse:hover { color: var(--text); }
+.theme-toggle svg, .bar-collapse svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .theme-toggle[aria-pressed="true"] .moon, .theme-toggle[aria-pressed="false"] .sun { display: none; }
 /* My courses is the bar's one primary action: filled with the accent */
 .mine-open {
@@ -110,6 +110,22 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .chip .x { padding: 0 4px; border-radius: 4px; color: inherit; opacity: 0.7; }
 .chip .x:hover { opacity: 1; background: var(--line-strong); }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 24px; flex-basis: 100%; }
+.filters[hidden] { display: none; }
+/* Collapse chevron: under the theme toggle on the filters' last row; in the top row beside it while the filters are hidden */
+.bar { position: relative; }
+.bar-collapse { position: absolute; right: 24px; bottom: 16px; }
+.bar-collapse[aria-expanded="false"] { position: static; }
+.bar-collapse svg { transition: rotate 120ms var(--ease); }
+.bar-collapse[aria-expanded="false"] svg { rotate: 180deg; }
+/* Collapse animation: the bar's height eases, the board follows it up, the chevron glides between its spots */
+.bar { view-transition-name: bar; }
+.bar-collapse { view-transition-name: collapse; }
+.scroller { view-transition-name: board; }
+::view-transition-group(*) { animation-duration: 240ms; animation-timing-function: var(--ease); }
+::view-transition-group(bar), ::view-transition-group(board) { overflow: clip; } /* snapshots slide under the edge instead of stretching */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
 /* Status swatch: a small copy of the stripe on marked cards */
 .swatch { width: 3px; height: 12px; border-radius: 2px; flex: none; }
 .swatch.done { background: var(--spring); }
@@ -141,7 +157,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .fbar .chip[data-status="planned"] { border-style: dashed; } /* echoes the striped planned mark on cards */
 .fbar .chip[data-status]:hover, .fbar .chip[data-status][aria-pressed="true"] { background: var(--c); border-style: solid; color: var(--surface); }
 /* The two toggles share the last row of the filters */
-.toggles { display: flex; flex-wrap: wrap; gap: 0 24px; flex-basis: 100%; }
+.toggles { display: flex; flex-wrap: wrap; gap: 0 24px; flex-basis: 100%; padding-right: 56px; } /* room for the collapse chevron */
 .toggle { display: flex; align-items: center; gap: 8px; height: 32px; color: var(--text-2); cursor: pointer; }
 .toggle input { accent-color: var(--accent); margin: 0; }
 
@@ -474,6 +490,7 @@ kbd {
 
 @media (max-width: 720px) {
   .bar { padding: 12px 16px; }
+  .bar-collapse { right: 16px; bottom: 12px; }
   select { min-width: 0; width: 100%; }
   .field.grow { max-width: none; }
   .lanehead { padding-left: 16px; }

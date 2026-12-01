@@ -49,6 +49,7 @@ const state = {
   outside: saved.outside ?? true,
   browse: saved.browseBy || {}, // programme name -> { dept, level } listed under Free electives, once changed
   hideOff: saved.hideOff ?? false, // leave courses that miss a filter off the map instead of dimming them
+  collapsed: saved.collapsed ?? false, // filters row of the bar hidden
   periods: new Set(),
   statuses: new Set(), // status filter; "none" stands for courses not marked
   topics: new Set(), // topic filter, by label
@@ -61,6 +62,7 @@ let graph = null; // { nodes: Map(code -> {kind, rule}), preds, succs }
 const save = () => localStorage.setItem("dtu-course-map", JSON.stringify({
   programme: state.programme, added: state.added, outside: state.outside, status: state.status, term: state.term,
   myTopics: state.myTopics, hideOff: state.hideOff, browseBy: state.browse, lastBy: state.lastBy,
+  collapsed: state.collapsed,
 }));
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -845,6 +847,17 @@ els.outside.addEventListener("change", () => { state.outside = els.outside.check
 els.hideOff = $("hide-off");
 els.hideOff.checked = state.hideOff;
 els.hideOff.addEventListener("change", () => { state.hideOff = els.hideOff.checked; save(); render(); });
+
+// Collapse: hides the filters row so the bar keeps only its top row; the filters still apply.
+els.collapse = $("collapse");
+const showCollapsed = () => {
+  $("filters").hidden = state.collapsed;
+  els.collapse.setAttribute("aria-expanded", !state.collapsed);
+};
+showCollapsed();
+const toggleCollapsed = () => { state.collapsed = !state.collapsed; save(); showCollapsed(); };
+// Animated with a view transition where the browser has one; otherwise the bar just snaps.
+els.collapse.addEventListener("click", () => document.startViewTransition?.(toggleCollapsed) ?? toggleCollapsed());
 
 els.board.addEventListener("mouseover", (e) => {
   const card = e.target.closest(".card");
