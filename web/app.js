@@ -65,6 +65,21 @@ const save = () => localStorage.setItem("dtu-course-map", JSON.stringify({
   collapsed: state.collapsed,
 }));
 
+// Closes a dialog after the exit transition its CSS runs on .closing; inert so clicks during the fade do nothing.
+const shut = (d) => {
+  if (!d.open || d.classList.contains("closing")) return;
+  d.classList.add("closing");
+  d.inert = true;
+  Promise.race([
+    Promise.allSettled(d.getAnimations({ subtree: true }).map((a) => a.finished)),
+    new Promise((r) => setTimeout(r, 2000)), // closes anyway if an animation never finishes
+  ]).then(() => {
+    d.classList.remove("closing");
+    d.inert = false;
+    d.close();
+  });
+};
+
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const periodsOf = (c) => (courses[c]?.period || "").split(" + ").filter((p) => p in PERIOD_ORDER);
 const shortSlot = (s) => s.match(/\b[EF]\d[AB]?\b/)?.[0] || (s.startsWith("3-week") ? s.slice(7, 10) : s.startsWith("Special") ? "Special" : "");
@@ -667,8 +682,8 @@ els.focus.addEventListener("click", (e) => {
   if (set) return setStatus(state.focus, set.dataset.status);
   const card = e.target.closest(".card");
   if (card && shortcut(e)) return setStatus(card.dataset.code, shortcut(e));
-  if (card) return card.dataset.code === state.focus ? els.focus.close() : openFocus(card.dataset.code);
-  if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) els.focus.close();
+  if (card) return card.dataset.code === state.focus ? shut(els.focus) : openFocus(card.dataset.code);
+  if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) shut(els.focus);
 });
 // Hovering a card in the focus view lights its own lines and fades the rest.
 const light = (code) => {
@@ -721,8 +736,10 @@ els.lang.addEventListener("change", () => {
 els.about = $("about");
 $("about-open").addEventListener("click", () => els.about.showModal());
 els.about.addEventListener("click", (e) => {
-  if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) els.about.close();
+  if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) shut(els.about);
 });
+// Esc animates the close too. The browser may skip cancel's preventDefault and close at once, which is fine.
+for (const d of [els.focus, els.about, els.mine]) d.addEventListener("cancel", (e) => { e.preventDefault(); shut(d); });
 
 // Board events
 // Education picks the level; Programme lists that level's programmes and remembers the last one picked.
@@ -921,7 +938,7 @@ document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (key === "m") {
     e.preventDefault();
-    if (els.mine.open) els.mine.close();
+    if (els.mine.open) shut(els.mine);
     else { renderMine(); els.mine.showModal(); }
   } else if (key === "k") {
     e.preventDefault();
@@ -1068,7 +1085,7 @@ $("mine-clear").addEventListener("click", () => {
   renderMine();
 });
 els.mine.addEventListener("click", (e) => {
-  if (e.target === els.mine || e.target.closest("[data-close]")) return els.mine.close();
+  if (e.target === els.mine || e.target.closest("[data-close]")) return shut(els.mine);
   const clear = e.target.closest("[data-clear-group]");
   if (clear) {
     const g = clear.dataset.clearGroup, codes = mineSorted().filter((c) => ORDERS[els.mineOrder.value].group(c) === g);
@@ -1084,7 +1101,7 @@ els.mine.addEventListener("click", (e) => {
   const open = e.target.closest("[data-open]");
   if (open) {
     const code = open.closest("tr").dataset.code;
-    els.mine.close();
+    shut(els.mine);
     // Marks are shared across programmes, so the course may not be on this map yet.
     if (!graph.nodes.has(code)) addElective(code);
     openFocus(code);

@@ -23,6 +23,9 @@
   --veil: light-dark(oklch(96.7% 0.004 286 / 0.55), oklch(19.2% 0.004 286 / 0.6));
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Dialogs: open eases gently to rest, close speeds up as it leaves */
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --card-w: 208px;
 }
 
@@ -342,7 +345,12 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   backdrop-filter: blur(8px);
   color: inherit;
   overflow: hidden;
+  /* Fades opacity, not the blur radius, which would re-blur the whole map every frame. */
+  transition: opacity 260ms var(--ease-enter);
 }
+@starting-style { .focus-view[open] { opacity: 0; } }
+/* .closing is set by shut() in app.js, which closes the dialog once this has run. */
+.focus-view.closing { opacity: 0; transition-duration: 180ms; transition-timing-function: var(--ease-exit); }
 .focus-view::backdrop { background: transparent; }
 .fscroll { display: flex; height: 100%; overflow: auto; padding: 32px; }
 .fpanel {
@@ -353,7 +361,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   background: var(--bg);
   box-shadow: 0 16px 48px var(--shadow);
 }
-.focus-view[open] .fpanel { animation: rise 200ms var(--ease); }
+.focus-view[open] .fpanel { animation: rise 260ms var(--ease-enter); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 .fbar { display: flex; align-items: end; gap: 24px; margin-bottom: 24px; }
 .fbar h2 { margin: 4px 0 0; font-size: 20px; font-weight: 500; }
@@ -399,6 +407,7 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .focus-view[open] .fpanel { animation: none; }
+  .focus-view { transition: none; }
 }
 
 /* My courses side sheet */
@@ -413,9 +422,21 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   border-left: 1px solid var(--line-strong);
   background: var(--bg);
   color: inherit;
+  /* Slides in from the right while its tint fades, and reverses on close (see shut() in app.js). */
+  transition: translate 260ms var(--ease-enter);
 }
-.sheet::backdrop { background: oklch(0% 0 0 / 0.25); }
+.sheet::backdrop { background: oklch(0% 0 0 / 0.25); transition: background-color 260ms var(--ease-enter); }
 .sheet[open] { display: flex; flex-direction: column; }
+@starting-style {
+  .sheet[open] { translate: 100% 0; }
+  .sheet[open]::backdrop { background: transparent; }
+}
+.sheet.closing { translate: 100% 0; }
+.sheet.closing::backdrop { background: transparent; }
+.sheet.closing, .sheet.closing::backdrop { transition-duration: 180ms; transition-timing-function: var(--ease-exit); }
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet::backdrop { transition: none; }
+}
 .sbar { display: flex; align-items: end; gap: 16px; padding: 20px 24px 16px; border-bottom: 1px solid var(--line); }
 .sbar > div:first-child { margin-right: auto; }
 .sbar h2 { margin: 0 0 4px; font-size: 20px; font-weight: 500; }
