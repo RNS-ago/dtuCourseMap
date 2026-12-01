@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DTU course map</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">DTU course map</div>
+    <label class="field">
+      <span>Programme</span>
+      <select id="programme"></select>
+    </label>
+    <label class="field grow">
+      <span>Find or add a course</span>
+      <input id="search" list="all-courses" placeholder="Code or name" autocomplete="off">
+      <datalist id="all-courses"></datalist>
+    </label>
+    <div class="field">
+      <span>Runs in</span>
+      <div id="periods" class="chips"></div>
+    </div>
+    <label class="toggle"><input type="checkbox" id="outside" checked> Prerequisites outside the programme</label>
+  </header>
+
+  <main class="scroller" id="scroller">
+    <div class="board" id="board"></div>
+  </main>
+
+  <footer class="foot">
+    <span><span class="edge solid"></span>Mandatory prerequisite</span>
+    <span><span class="edge dashed"></span>Recommended prerequisite</span>
+    <span>Hover a course to trace it, click to pin</span>
+    <span class="src">Courses from the <a href="https://github.com/JonatanRasmussen/dtu-course-browser">dtu-course-browser</a> scrape of kurser.dtu.dk · Curricula from <a id="spec-link" href="https://student.dtu.dk/en/programme-specifications/master-of-science-in-engineering">student.dtu.dk</a></span>
+  </footer>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+</body>
+</html>
