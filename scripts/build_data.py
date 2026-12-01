@@ -7,14 +7,16 @@ Sources:
 - Course responsibles' contacts: each course's public info page on kurser.dtu.dk.
 - Danish course texts: each course's Danish page on kurser.dtu.dk.
 
-Downloads are cached in .cache/; delete it to refetch. Standard library only.
+Each run refetches every page into .cache/; --cached reuses it instead. Standard library only.
 """
 
+import argparse
 import csv
 import html
 import io
 import json
 import re
+import shutil
 import threading
 import urllib.error
 import urllib.request
@@ -464,4 +466,9 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Build web/data.js, details.js and details.da.js.")
+    parser.add_argument("--cached", action="store_true",
+                        help="reuse pages saved in .cache/ and only fetch missing ones, to work on this script or resume a failed run")
+    if not parser.parse_args().cached:
+        shutil.rmtree(CACHE, ignore_errors=True)
     main()
