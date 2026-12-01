@@ -120,6 +120,8 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .fbar .chip[data-status="taking"] { --c: var(--taking); }
 .fbar .chip[data-status="planned"] { border-style: dashed; } /* echoes the striped planned mark on cards */
 .fbar .chip[data-status]:hover, .fbar .chip[data-status][aria-pressed="true"] { background: var(--c); border-style: solid; color: var(--surface); }
+/* The two toggles share the last row of the filters */
+.toggles { display: flex; flex-wrap: wrap; gap: 0 24px; flex-basis: 100%; }
 .toggle { display: flex; align-items: center; gap: 8px; height: 32px; color: var(--text-2); cursor: pointer; }
 .toggle input { accent-color: var(--accent); margin: 0; }
 
