@@ -15,6 +15,7 @@ const $ = (id) => document.getElementById(id);
 const els = {
   programme: $("programme"), search: $("search"), list: $("all-courses"), periods: $("periods"),
   outside: $("outside"), board: $("board"), scroller: $("scroller"), tip: $("tip"), spec: $("spec-link"),
+  theme: $("theme"), focus: $("focus"), focusBody: $("focus-body"),
 };
 
 const saved = JSON.parse(localStorage.getItem("dtu-course-map") || "{}");
@@ -25,7 +26,7 @@ const state = {
   added: saved.added || {}, // programme name -> course codes added as electives
   outside: saved.outside ?? true,
   periods: new Set(),
-  pinned: null,
+  focus: null, // course shown in the focus view
 };
 let graph = null; // { nodes: Map(code -> {kind, rule}), preds, succs }
 
@@ -72,18 +73,25 @@ function buildGraph() {
   return { programme: p, nodes, preds, succs };
 }
 
-function cardHtml(c, node) {
+
+const laneTitle = (kind) => (kind === "outside" ? "Outside the programme" : LANES.find((l) => l.kind === kind).title);
+
+function cardHtml(c, node, withGroup = false) {
   const k = courses[c] || {};
   const dots = periodsOf(c).map((p) => `<span class="dot ${p}" title="${p}"></span>`).join("");
   const slot = [...new Set((k.slots || []).map(shortSlot).filter(Boolean))].join(" ");
   const facts = [k.ects != null ? `${k.ects} ECTS` : "", k.rating != null ? `rated ${fmt(k.rating)}` : ""].filter(Boolean);
   return `<div class="card" role="button" tabindex="0" data-code="${c}">
     <div class="top"><span class="code">${c}</span>${dots}<span class="slot">${esc(slot)}</span>${
-      node.added ? `<button class="remove" data-remove="${c}" aria-label="Remove ${c}">×</button>` : ""}</div>
+      node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="Remove ${c}">×</button>` : ""}</div>
     <div class="name">${esc(k.name || "Unknown course")}</div>
     <div class="facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
+    ${withGroup ? `<div class="kind">${laneTitle(node.kind)}</div>` : ""}
   </div>`;
 }
+
+const subCols = (n) => Math.min(4, Math.max(1, Math.ceil(n / 6)));
+const byPeriod = (a, b) => (PERIOD_ORDER[periodsOf(a)[0]] ?? 9) - (PERIOD_ORDER[periodsOf(b)[0]] ?? 9) || a.localeCompare(b);
 
 function render() {
   graph = buildGraph();
@@ -92,13 +100,12 @@ function render() {
   const cols = Math.max(0, ...[...nodes.values()].map((n) => n.depth)) + 1;
   const lanes = LANES.filter((l) => l.kind === "elective" || [...nodes.values()].some((n) => n.kind === l.kind));
   // Cards per lane and depth; wide columns wrap into sub-columns so lanes stay short.
-  const cells = lanes.map((l) => Array.from({ length: cols }, () => []));
+  const cells = lanes.map(() => Array.from({ length: cols }, () => []));
   for (const [c, n] of nodes) {
     const li = lanes.findIndex((l) => l.kind === n.kind);
     if (li >= 0) cells[li][n.depth].push(c);
   }
-  const sub = Array.from({ length: cols }, (_, d) => Math.min(4, Math.max(1, Math.ceil(Math.max(...cells.map((r) => r[d].length)) / 6))));
-  const byPeriod = (a, b) => (PERIOD_ORDER[periodsOf(a)[0]] ?? 9) - (PERIOD_ORDER[periodsOf(b)[0]] ?? 9) || a.localeCompare(b);
+  const sub = Array.from({ length: cols }, (_, d) => subCols(Math.max(...cells.map((r) => r[d].length))));
 
   let html = `<div class="colhead corner"></div>`;
   for (let d = 0; d < cols; d++) html += `<div class="colhead">${d === 0 ? "Start" : `Step ${d + 1}`}</div>`;
@@ -114,23 +121,20 @@ function render() {
   });
   els.board.style.gridTemplateColumns = `256px repeat(${cols}, auto)`;
   els.board.innerHTML = html + `<svg class="edges" id="edges"></svg>`;
-  if (!nodes.has(state.pinned)) state.pinned = null;
   applyPeriods();
-  requestAnimationFrame(() => { drawEdges(); trace(state.pinned); });
+  requestAnimationFrame(drawEdges);
 }
 
-function drawEdges() {
-  const svg = $("edges");
-  const base = els.board.getBoundingClientRect();
-  svg.setAttribute("width", els.board.scrollWidth);
-  svg.setAttribute("height", els.board.scrollHeight);
-  const box = new Map([...els.board.querySelectorAll(".card")].map((e) => [e.dataset.code, e.getBoundingClientRect()]));
+// Curved edges from the right of each prerequisite to the left of the course that needs it.
+function paths(root, keep = () => true) {
+  const base = root.getBoundingClientRect();
+  const box = new Map([...root.querySelectorAll(".card")].map((e) => [e.dataset.code, e.getBoundingClientRect()]));
   let out = "";
   for (const [c, qs] of graph.preds) {
     const to = box.get(c);
     for (const q of qs) {
       const from = box.get(q);
-      if (!from || !to) continue;
+      if (!from || !to || !keep(q, c)) continue;
       const x1 = from.right - base.left, y1 = from.top + from.height / 2 - base.top;
       const x2 = to.left - base.left, y2 = to.top + to.height / 2 - base.top;
       const dx = Math.max(24, (x2 - x1) / 2);
@@ -138,7 +142,14 @@ function drawEdges() {
       out += `<path data-from="${q}" data-to="${c}" class="${rec ? "rec" : ""}" d="M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}"/>`;
     }
   }
-  svg.innerHTML = out;
+  return out;
+}
+
+function drawEdges() {
+  const svg = $("edges");
+  svg.setAttribute("width", els.board.scrollWidth);
+  svg.setAttribute("height", els.board.scrollHeight);
+  svg.innerHTML = paths(els.board);
 }
 
 function walk(start, next) {
@@ -147,23 +158,24 @@ function walk(start, next) {
   return seen;
 }
 
+// A chain edge joins two ancestors or two descendants of the course.
+const onChain = (up, down) => (f, t) => (up.has(f) && up.has(t)) || (down.has(f) && down.has(t));
+
 function trace(code) {
   els.board.classList.toggle("tracing", !!code);
   const up = code ? walk(code, graph.preds) : new Set();
   const down = code ? walk(code, graph.succs) : new Set();
+  const chain = onChain(up, down);
   for (const e of els.board.querySelectorAll(".card")) {
     const c = e.dataset.code;
     e.classList.toggle("on", up.has(c) || down.has(c));
     e.classList.toggle("focus", c === code);
   }
-  for (const p of els.board.querySelectorAll(".edges path")) {
-    const f = p.dataset.from, t = p.dataset.to;
-    p.classList.toggle("on", (up.has(f) && up.has(t)) || (down.has(f) && down.has(t)));
-  }
+  for (const p of els.board.querySelectorAll(".edges path")) p.classList.toggle("on", chain(p.dataset.from, p.dataset.to));
 }
 
 function applyPeriods() {
-  for (const e of els.board.querySelectorAll(".card")) {
+  for (const e of document.querySelectorAll(".card")) {
     const ps = periodsOf(e.dataset.code).map((p) => (p === "July" || p === "August" ? "Summer" : p));
     e.classList.toggle("off", state.periods.size > 0 && !ps.some((p) => state.periods.has(p)));
   }
@@ -174,7 +186,7 @@ function tipHtml(c) {
   const row = (label, value) => `<dt>${label}</dt><dd>${value ?? "No data"}</dd>`;
   const named = (codes) => codes.map((q) => `<span class="num">${q}</span> ${esc(courses[q]?.name || "retired course")}`).join("<br>");
   const score = (v) => (v == null ? null : `<span class="num">${v.toFixed(2)}</span> / 5`);
-  const pinned = state.pinned === c;
+  const hint = c === state.focus ? "Click again or press Esc to close" : "Click to focus";
   return `<h3>${esc(k.name || "Unknown course")}</h3>
     <div class="sub">${c} · ${k.ects ?? "?"} ECTS${k.level ? ` · ${k.level}` : ""}${k.language ? ` · ${esc(k.language)}` : ""}</div>
     <dl>
@@ -190,39 +202,92 @@ function tipHtml(c) {
       ${k.rec?.length ? row("Recommends", named(k.rec)) : ""}
     </dl>
     ${node.rule ? `<p class="group">${esc(node.rule)}</p>` : ""}
-    ${pinned ? `<a class="link" href="https://kurser.dtu.dk/course/${c}" target="_blank" rel="noopener">Open on kurser.dtu.dk</a>` : `<div class="hint">Click to pin</div>`}`;
+    <div class="hint">${hint}</div>`;
 }
 
 function showTip(card) {
-  const c = card.dataset.code;
-  els.tip.innerHTML = tipHtml(c);
-  els.tip.classList.toggle("pinned", state.pinned === c);
+  els.tip.innerHTML = tipHtml(card.dataset.code);
   els.tip.hidden = false;
   const r = card.getBoundingClientRect(), t = els.tip.getBoundingClientRect();
-  let x = r.right + 8, y = r.top;
+  let x = r.right + 8;
   if (x + t.width > innerWidth - 8) x = r.left - t.width - 8;
-  y = Math.max(8, Math.min(y, innerHeight - t.height - 8));
   els.tip.style.left = `${Math.max(8, x)}px`;
-  els.tip.style.top = `${y}px`;
+  els.tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - t.height - 8))}px`;
 }
 
 function hideTip() {
-  const pinned = state.pinned && els.board.querySelector(`.card[data-code="${state.pinned}"]`);
-  if (pinned) showTip(pinned); else els.tip.hidden = true;
-  trace(state.pinned);
+  els.tip.hidden = true;
+  if (!state.focus) trace(null);
 }
 
-function pin(code) {
-  state.pinned = state.pinned === code ? null : code;
-  trace(state.pinned);
-  const card = code && els.board.querySelector(`.card[data-code="${code}"]`);
-  if (state.pinned && card) showTip(card); else els.tip.hidden = true;
+// Focus view: the course in the middle, what it builds on to the left, what it leads to on the right.
+function openFocus(code) {
+  state.focus = code;
+  const up = walk(code, graph.preds), down = walk(code, graph.succs);
+  const chain = [...new Set([...up, ...down])];
+  const depths = [...new Set(chain.map((c) => graph.nodes.get(c).depth))].sort((a, b) => a - b);
+  const mid = graph.nodes.get(code).depth;
+  const k = courses[code];
+  const cols = depths.map((d, i) => {
+    const list = chain.filter((c) => graph.nodes.get(c).depth === d).sort(byPeriod);
+    const head = d === mid ? "Selected" : d < mid && depths[i - 1] === undefined ? "Builds on"
+      : d > mid && depths[i - 1] === mid ? "Leads to" : "";
+    return `<div class="fcol"><div class="fhead">${head}</div>
+      <div class="fcards" style="--sub:${subCols(list.length)}">${list.map((c) => cardHtml(c, graph.nodes.get(c), true)).join("")}</div></div>`;
+  });
+  els.focusBody.innerHTML = `
+    <header class="fbar">
+      <div><div class="fcode">${code} · ${laneTitle(graph.nodes.get(code).kind)}</div><h2>${esc(k.name)}</h2></div>
+      <a class="link" href="https://kurser.dtu.dk/course/${code}" target="_blank" rel="noopener">Open on kurser.dtu.dk</a>
+      <button class="close" data-close>Close</button>
+    </header>
+    ${chain.length === 1 ? `<p class="fempty">No prerequisites or follow-up courses on this map</p>` : ""}
+    <div class="fgraph" id="fgraph">${cols.join("")}<svg class="edges"></svg></div>`;
+  els.tip.hidden = true;
+  if (!els.focus.open) {
+    els.focus.append(els.tip); // the tooltip must sit in the dialog to appear above it
+    els.focus.showModal();
+  }
+  applyPeriods();
+  const g = $("fgraph");
+  g.querySelector(`.card[data-code="${code}"]`).classList.add("focus");
+  g.querySelector(".edges").innerHTML = paths(g, onChain(up, down));
+  for (const p of g.querySelectorAll(".edges path")) p.classList.add("on");
+  g.querySelector(`.card[data-code="${code}"]`).focus({ preventScroll: true });
+  els.board.querySelector(`.card[data-code="${code}"]`)?.scrollIntoView({ block: "center", inline: "center" });
 }
 
-// Events
+els.focus.addEventListener("close", () => {
+  state.focus = null;
+  document.body.append(els.tip);
+  els.tip.hidden = true;
+  trace(null);
+});
+els.focus.addEventListener("click", (e) => {
+  const card = e.target.closest(".card");
+  if (card) return card.dataset.code === state.focus ? els.focus.close() : openFocus(card.dataset.code);
+  if (e.target.closest("[data-close]") || !e.target.closest(".fpanel")) els.focus.close();
+});
+els.focus.addEventListener("mouseover", (e) => { const c = e.target.closest(".card"); if (c) showTip(c); });
+els.focus.addEventListener("mouseout", (e) => { if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) els.tip.hidden = true; });
+els.focus.addEventListener("keydown", (e) => {
+  const card = e.target.closest(".card");
+  if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); card.click(); }
+});
+$("focus-scroll").addEventListener("scroll", () => { els.tip.hidden = true; }, { passive: true });
+
+// Theme: empty means follow the system setting.
+els.theme.value = localStorage.getItem("dtu-course-map-theme") || "";
+els.theme.addEventListener("change", () => {
+  const t = els.theme.value;
+  t ? localStorage.setItem("dtu-course-map-theme", t) : localStorage.removeItem("dtu-course-map-theme");
+  t ? (document.documentElement.dataset.theme = t) : delete document.documentElement.dataset.theme;
+});
+
+// Board events
 els.programme.innerHTML = programmes.map((p) => `<option>${esc(p.name)}</option>`).join("");
 els.programme.value = state.programme;
-els.programme.addEventListener("change", () => { state.programme = els.programme.value; state.pinned = null; els.tip.hidden = true; save(); render(); });
+els.programme.addEventListener("change", () => { state.programme = els.programme.value; els.tip.hidden = true; save(); render(); });
 
 els.list.innerHTML = Object.entries(courses).filter(([, k]) => k.name)
   .map(([c, k]) => `<option value="${c} ${esc(k.name)}">`).join("");
@@ -235,12 +300,7 @@ els.search.addEventListener("change", () => {
     save();
     render();
   }
-  requestAnimationFrame(() => {
-    const card = els.board.querySelector(`.card[data-code="${code}"]`);
-    card.scrollIntoView({ block: "center", inline: "center" });
-    state.pinned = null;
-    requestAnimationFrame(() => pin(code));
-  });
+  requestAnimationFrame(() => openFocus(code));
 });
 
 els.periods.innerHTML = PERIODS.map((p) =>
@@ -259,39 +319,38 @@ els.outside.addEventListener("change", () => { state.outside = els.outside.check
 
 els.board.addEventListener("mouseover", (e) => {
   const card = e.target.closest(".card");
-  if (!card || state.pinned) return;
+  if (!card) return;
   showTip(card);
   trace(card.dataset.code);
 });
-els.board.addEventListener("mouseleave", () => { if (!state.pinned) hideTip(); });
 els.board.addEventListener("mouseout", (e) => {
-  if (!state.pinned && e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) hideTip();
+  if (e.target.closest(".card") && !e.relatedTarget?.closest?.(".card")) hideTip();
 });
 els.board.addEventListener("focusin", (e) => {
   const card = e.target.closest(".card");
-  if (card && !state.pinned) { showTip(card); trace(card.dataset.code); }
+  if (card && !state.focus) { showTip(card); trace(card.dataset.code); }
 });
 els.board.addEventListener("click", (e) => {
   const remove = e.target.closest("[data-remove]");
   if (remove) {
     const list = state.added[state.programme] || [];
     state.added[state.programme] = list.filter((c) => c !== remove.dataset.remove);
-    if (state.pinned === remove.dataset.remove) state.pinned = null;
     els.tip.hidden = true;
     save();
     render();
     return;
   }
   const card = e.target.closest(".card");
-  if (card) pin(card.dataset.code);
-  else if (state.pinned) pin(state.pinned);
+  if (card) openFocus(card.dataset.code);
 });
 els.board.addEventListener("keydown", (e) => {
   const card = e.target.closest(".card");
-  if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pin(card.dataset.code); }
+  if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFocus(card.dataset.code); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.pinned) pin(state.pinned); });
-els.scroller.addEventListener("scroll", () => { if (state.pinned) hideTip(); else els.tip.hidden = true; }, { passive: true });
-addEventListener("resize", () => { drawEdges(); trace(state.pinned); });
+els.scroller.addEventListener("scroll", () => { els.tip.hidden = true; }, { passive: true });
+addEventListener("resize", () => {
+  drawEdges();
+  if (state.focus) openFocus(state.focus);
+});
 
 render();

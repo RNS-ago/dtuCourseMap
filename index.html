@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DTU course map</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply a saved theme before first paint to avoid a flash.
+    const savedTheme = localStorage.getItem("dtu-course-map-theme");
+    if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  </script>
   <script src="data.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -25,6 +30,14 @@
       <div id="periods" class="chips"></div>
     </div>
     <label class="toggle"><input type="checkbox" id="outside" checked> Prerequisites outside the programme</label>
+    <label class="field theme">
+      <span>Theme</span>
+      <select id="theme">
+        <option value="">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
   </header>
 
   <main class="scroller" id="scroller">
@@ -34,9 +47,15 @@
   <footer class="foot">
     <span><span class="edge solid"></span>Mandatory prerequisite</span>
     <span><span class="edge dashed"></span>Recommended prerequisite</span>
-    <span>Hover a course to trace it, click to pin</span>
+    <span>Hover a course to trace it, click to focus</span>
     <span class="src">Courses from the <a href="https://github.com/JonatanRasmussen/dtu-course-browser">dtu-course-browser</a> scrape of kurser.dtu.dk · Curricula from <a id="spec-link" href="https://student.dtu.dk/en/programme-specifications/master-of-science-in-engineering">student.dtu.dk</a></span>
   </footer>
+
+  <dialog class="focus-view" id="focus" aria-label="Course focus">
+    <div class="fscroll" id="focus-scroll">
+      <div class="fpanel" id="focus-body"></div>
+    </div>
+  </dialog>
 
   <div class="tip" id="tip" role="tooltip" hidden></div>
 </body>
