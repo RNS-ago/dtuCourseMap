@@ -33,6 +33,7 @@ const state = {
   term: saved.term || {}, // course code -> semester it is taken in, such as "E26" for Autumn 2026
   hover: null, // card under the pointer, for the D/T/P keys
   outside: saved.outside ?? true,
+  browse: saved.browseBy || {}, // programme name -> { dept, level } listed under Free electives, once changed
   hideOff: saved.hideOff ?? false, // leave courses that miss a filter off the map instead of dimming them
   periods: new Set(),
   statuses: new Set(), // status filter; "none" stands for courses not marked
@@ -45,7 +46,7 @@ let graph = null; // { nodes: Map(code -> {kind, rule}), preds, succs }
 
 const save = () => localStorage.setItem("dtu-course-map", JSON.stringify({
   programme: state.programme, added: state.added, outside: state.outside, status: state.status, term: state.term,
-  myTopics: state.myTopics, hideOff: state.hideOff,
+  myTopics: state.myTopics, hideOff: state.hideOff, browseBy: state.browse,
 }));
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -63,6 +64,16 @@ function buildGraph() {
   if (state.outside) {
     for (const c of [...nodes.keys()]) {
       for (const q of prereqs(c)) if (courses[q] && !nodes.has(q)) nodes.set(q, { kind: "outside", rule: "" });
+    }
+  }
+  // Courses listed from a department under Free electives; unlike added courses, their prerequisites aren't pulled in.
+  // A course already on the map is skipped, and so is another version of it under a different code and the same name.
+  const { dept, level } = browsing();
+  if (dept) {
+    const key = (c) => (courses[c]?.name || c).trim().toLowerCase();
+    const onMap = new Set([...nodes.keys()].map(key));
+    for (const [c, k] of Object.entries(courses)) {
+      if (k.institute === dept && (!level || k.level === level) && !onMap.has(key(c))) nodes.set(c, { kind: "elective", rule: "" });
     }
   }
   const preds = new Map(), succs = new Map();
@@ -188,6 +199,32 @@ function cardHtml(c, node, withGroup = false) {
   </div>`;
 }
 
+const DEPTS = [...new Set(Object.values(courses).map((k) => k.institute).filter(Boolean))].sort();
+// The department most of the programme's core and elective courses come from, or "" when it has none.
+function homeDept(p) {
+  const n = {};
+  for (const [c, g] of Object.entries(p.courses)) {
+    const d = courses[c]?.institute;
+    if (d && (g.kind === "core" || g.kind === "specific")) n[d] = (n[d] || 0) + 1;
+  }
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || "";
+}
+// What the programme lists under Free electives: the user's choice, or its own department's MSc courses.
+function browsing() {
+  const p = programmes.find((x) => x.name === state.programme);
+  const b = { dept: homeDept(p), level: "MSc", ...state.browse[p.name] };
+  if (!DEPTS.includes(b.dept)) b.dept = ""; // a saved department may since have been renamed
+  return b;
+}
+const LEVELS = [...new Set(Object.values(courses).map((k) => k.level).filter(Boolean))].sort();
+const option = (value, label, on) => `<option value="${esc(value)}"${on ? " selected" : ""}>${esc(label)}</option>`;
+const browseHtml = ({ dept, level } = browsing()) => `<div class="browse">
+  <label class="field"><span>List courses from</span><select data-browse="dept">${option("", "No department", !dept)}${
+    DEPTS.map((d) => option(d, d, d === dept)).join("")}</select></label>
+  <label class="field"><span>Level</span><select data-browse="level">${option("", "All levels", !level)}${
+    LEVELS.map((l) => option(l, l, l === level)).join("")}</select></label>
+</div>`;
+
 const subCols = (n) => Math.min(4, Math.max(1, Math.ceil(n / 6)));
 const byPeriod = (a, b) => (PERIOD_ORDER[periodsOf(a)[0]] ?? 9) - (PERIOD_ORDER[periodsOf(b)[0]] ?? 9) || a.localeCompare(b);
 
@@ -223,7 +260,7 @@ function render() {
     const rules = [...new Set(codes.map((c) => nodes.get(c).rule).filter(Boolean))];
     const note = l.note || (rules.length === 1 ? rules[0] : "");
     const solo = l.group === l.title || l.kind === "outside" ? " solo" : ""; // a lane that is its own category
-    html += `<div class="lanehead${solo}"><h2>${l.title}</h2><div class="meta">${codes.length} ${codes.length === 1 ? "course" : "courses"}</div>${progress(codes) ? `<div class="meta">${progress(codes)}</div>` : ""}${note ? `<p>${esc(note)}</p>` : ""}</div>`;
+    html += `<div class="lanehead${solo}"><h2>${l.title}</h2><div class="meta">${codes.length} ${codes.length === 1 ? "course" : "courses"}</div>${progress(codes) ? `<div class="meta">${progress(codes)}</div>` : ""}${note ? `<p>${esc(note)}</p>` : ""}${l.kind === "elective" ? browseHtml() : ""}</div>`;
     for (let d = 0; d < cols; d++) {
       const list = cells[li][d].sort(byPeriod);
       html += `<div class="cell${solo}" style="--sub:${sub[d]}">${list.map((c) => cardHtml(c, nodes.get(c))).join("")}</div>`;
@@ -769,6 +806,14 @@ els.board.addEventListener("click", (e) => {
   const card = e.target.closest(".card");
   if (card && shortcut(e)) setStatus(card.dataset.code, shortcut(e));
   else if (card) openFocus(card.dataset.code);
+});
+els.board.addEventListener("change", (e) => {
+  const sel = e.target.closest("[data-browse]");
+  if (!sel) return;
+  state.browse[state.programme] = { ...browsing(), [sel.dataset.browse]: sel.value };
+  save();
+  render();
+  els.board.querySelector(`[data-browse="${sel.dataset.browse}"]`).focus(); // the re-render replaced it
 });
 els.board.addEventListener("keydown", (e) => {
   const card = e.target.closest(".card");

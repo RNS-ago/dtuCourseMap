@@ -83,6 +83,13 @@ def codes(value):
     return sorted(set(re.findall(r"\b(\d{2}[0-9A-Z]{3}|[A-Z]{2}\d{3})\b", value or "")))
 
 
+# The CSV's department labels are shortened, and some are out of date; these follow the current departments.
+DEPT_NAMES = {
+    "Mechanical Engineering": "Civil and Mechanical Engineering",
+    "Photonics Engineering": "Electrical and Photonics Engineering",
+}
+
+
 def load_courses():
     csv.field_size_limit(10**9)
     rows = csv.DictReader(io.StringIO(fetch(COURSES_URL, "course_df.csv")))
@@ -99,7 +106,7 @@ def load_courses():
             "slots": [s for s in r["TIME_OF_WEEK"].split("<br />") if s],
             "language": r["LANGUAGE"],
             "exam": r["EXAM_TYPE"],
-            "institute": r["INSTITUTE"],
+            "institute": DEPT_NAMES.get(r["INSTITUTE"], r["INSTITUTE"]),
             "rating": num(r["RATING_AVERAGE_SCORE"]),
             "votes": int(num(r["RATING_VOTES"]) or 0),
             "learning": num(r["LEARNING_AVERAGE_SCORE"]),
