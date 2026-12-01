@@ -164,7 +164,7 @@ function setStatus(code, st) {
 function progress(codes) {
   const sum = (st) => codes.filter((c) => state.status[c] === st).reduce((n, c) => n + (courses[c]?.ects || 0), 0);
   const parts = Object.keys(STATUSES).map((st) => [st, sum(st)]).filter(([, n]) => n);
-  return parts.map(([st, n], i) => `${n}${i === 0 ? " ECTS" : ""} ${st}`).join(" · ");
+  return parts.map(([st, n], i) => `${n}${i === 0 ? "\u00a0ECTS" : ""}\u00a0${st}`).join(" · "); // wrap only between parts
 }
 
 function cardHtml(c, node, withGroup = false) {
