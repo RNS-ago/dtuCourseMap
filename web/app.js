@@ -33,14 +33,19 @@ const state = {
   term: saved.term || {}, // course code -> semester it is taken in, such as "E26" for Autumn 2026
   hover: null, // card under the pointer, for the D/T/P keys
   outside: saved.outside ?? true,
+  hideOff: saved.hideOff ?? false, // leave courses that miss a filter off the map instead of dimming them
   periods: new Set(),
   statuses: new Set(), // status filter; "none" stands for courses not marked
+  topics: new Set(), // topic filter, by label
+  myTopics: saved.myTopics || {}, // label -> comma-separated keywords added by the user
+  spec: "", // specialization filter, by name; "" shows all
   focus: null, // course shown in the focus view
 };
 let graph = null; // { nodes: Map(code -> {kind, rule}), preds, succs }
 
 const save = () => localStorage.setItem("dtu-course-map", JSON.stringify({
   programme: state.programme, added: state.added, outside: state.outside, status: state.status, term: state.term,
+  myTopics: state.myTopics, hideOff: state.hideOff,
 }));
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -190,13 +195,16 @@ function render() {
   graph = buildGraph();
   const { nodes, programme } = graph;
   els.spec.href = programme.url;
-  const cols = Math.max(0, ...[...nodes.values()].map((n) => n.depth)) + 1;
-  const lanes = LANES.filter((l) => l.kind === "elective" || [...nodes.values()].some((n) => n.kind === l.kind));
+  // With "Hide filtered out" on, courses that miss a filter are left off the map; empty columns go too.
+  const shown = new Map([...nodes].filter(([c]) => !state.hideOff || !offFilter(c)));
+  const depths = [...new Set([...shown.values()].map((n) => n.depth))].sort((a, b) => a - b);
+  const cols = depths.length;
+  const lanes = LANES.filter((l) => l.kind === "elective" || [...shown.values()].some((n) => n.kind === l.kind));
   // Cards per lane and depth; wide columns wrap into sub-columns so lanes stay short.
   const cells = lanes.map(() => Array.from({ length: cols }, () => []));
-  for (const [c, n] of nodes) {
+  for (const [c, n] of shown) {
     const li = lanes.findIndex((l) => l.kind === n.kind);
-    if (li >= 0) cells[li][n.depth].push(c);
+    if (li >= 0) cells[li][depths.indexOf(n.depth)].push(c);
   }
   const sub = Array.from({ length: cols }, (_, d) => subCols(Math.max(...cells.map((r) => r[d].length))));
 
@@ -204,7 +212,7 @@ function render() {
   const n = Object.keys(state.status).length;
   els.mineOpen.innerHTML = `My courses${n ? ` <span class="num">${n}</span>` : ""}`;
   let html = `<div class="colhead corner">${mine ? `<span class="mine">${mine}</span>` : ""}</div>`;
-  for (let d = 0; d < cols; d++) html += `<div class="colhead">${d === 0 ? "No prerequisites" : `${d} ${d === 1 ? "course" : "courses"} before`}</div>`;
+  for (const d of depths) html += `<div class="colhead">${d === 0 ? "No prerequisites" : `${d} ${d === 1 ? "course" : "courses"} before`}</div>`;
   lanes.forEach((l, li) => {
     const codes = cells[li].flat();
     if (l.group !== lanes[li - 1]?.group && l.group !== l.title && l.kind !== "outside") {
@@ -294,16 +302,46 @@ function trace(code) {
   for (const p of els.board.querySelectorAll(".edges path")) p.classList.toggle("on", chain(p.dataset.from, p.dataset.to));
 }
 
-// Dim cards that miss an active filter; with both filters on, a card must match both.
-function applyFilters() {
-  for (const e of document.querySelectorAll(".card")) {
-    const ps = periodsOf(e.dataset.code);
-    const st = state.status[e.dataset.code] || "none";
-    const offPeriod = state.periods.size > 0 && !ps.some((p) => state.periods.has(p));
-    const offStatus = state.statuses.size > 0 && !state.statuses.has(st);
-    e.classList.toggle("off", offPeriod || offStatus);
-  }
+// Built-in topics: comma-separated keywords matched in course names and descriptions.
+const TOPICS = {
+  "AI & ML": "machine learning, deep learning, artificial intelligence, neural network, reinforcement learning, computer vision, natural language",
+  "Data & statistics": "statistic, data science, data analysis, data mining, big data, bayesian, analytics",
+  "Software": "software, programming, compiler, database, distributed system, operating system, algorithm",
+  "Security": "security, cryptograph, privacy, cyber",
+  "Robotics & control": "robot, control system, control theory, autonomous, drone, mechatronic",
+  "Energy & climate": "energy, climate, renewable, wind turbine, solar, battery, fuel cell, carbon",
+  "Health & bio": "biomedic, medical, health, clinical, disease, drug, protein, genom",
+  "Business": "business, entrepreneur, management, economic, finance, supply chain, marketing",
+  "Electronics": "electronic, circuit, signal processing, wireless, antenna, communication system, photonic",
+  "Math & optimization": "optimization, optimisation, operations research, numerical, stochastic, linear algebra, differential equation",
+};
+const allTopics = () => ({ ...TOPICS, ...state.myTopics });
+const count = (s, k) => s.split(k).length - 1;
+// A keyword in the name, or two keyword hits in the description, which loads with details.js.
+function onTopic(c, label) {
+  const keys = allTopics()[label].toLowerCase().split(",").map((k) => k.trim()).filter(Boolean);
+  const name = (courses[c]?.name || "").toLowerCase();
+  if (keys.some((k) => name.includes(k))) return true;
+  const about = (window.DETAILS?.[c]?.about || "").toLowerCase();
+  return keys.reduce((n, k) => n + count(about, k), 0) >= 2;
 }
+
+// A course misses the filters when it misses any active one; within one filter, any picked chip matches.
+function offFilter(c) {
+  const spec = graph.programme.specs.find((s) => s.name === state.spec);
+  const offPeriod = state.periods.size > 0 && !periodsOf(c).some((p) => state.periods.has(p));
+  const offStatus = state.statuses.size > 0 && !state.statuses.has(state.status[c] || "none");
+  const offTopic = state.topics.size > 0 && ![...state.topics].some((t) => onTopic(c, t));
+  const offSpec = !!spec && !spec.courses.includes(c);
+  return offPeriod || offStatus || offTopic || offSpec;
+}
+
+// Dim cards that miss the filters.
+function applyFilters() {
+  for (const e of document.querySelectorAll(".card")) e.classList.toggle("off", offFilter(e.dataset.code));
+}
+// After a filter changes: hidden courses need a new layout, dimmed ones only new classes.
+const refilter = () => (state.hideOff ? render() : applyFilters());
 
 function tipHtml(c) {
   const k = courses[c] || {}, node = graph.nodes.get(c);
@@ -595,7 +633,13 @@ els.theme.addEventListener("change", () => {
 // Board events
 els.programme.innerHTML = programmes.map((p) => `<option>${esc(p.name)}</option>`).join("");
 els.programme.value = state.programme;
-els.programme.addEventListener("change", () => { state.programme = els.programme.value; els.tip.hidden = true; save(); render(); });
+els.programme.addEventListener("change", () => {
+  state.programme = els.programme.value;
+  els.tip.hidden = true;
+  save();
+  renderSpecs();
+  render();
+});
 
 // Put a course on the current map as a free elective, so it can be shown and focused.
 const addElective = (code) => {
@@ -622,7 +666,7 @@ els.periods.addEventListener("click", (e) => {
   const p = b.dataset.period;
   state.periods.has(p) ? state.periods.delete(p) : state.periods.add(p);
   b.setAttribute("aria-pressed", state.periods.has(p));
-  applyFilters();
+  refilter();
 });
 
 els.statuses = $("statuses");
@@ -634,11 +678,69 @@ els.statuses.addEventListener("click", (e) => {
   const st = b.dataset.filterStatus;
   state.statuses.has(st) ? state.statuses.delete(st) : state.statuses.add(st);
   b.setAttribute("aria-pressed", state.statuses.has(st));
-  applyFilters();
+  refilter();
 });
+
+function renderTopics() {
+  els.topics.innerHTML = Object.keys(allTopics()).map((t) => {
+    const mine = t in state.myTopics;
+    return `<button class="chip${mine ? " mine" : ""}" data-topic="${esc(t)}" aria-pressed="${state.topics.has(t)}" title="${esc(allTopics()[t])}">${esc(t)}${
+      mine ? `<span class="x" data-drop-topic aria-hidden="true">×</span>` : ""}</button>`;
+  }).join("") + `<input class="topic-add" id="topic-add" placeholder="Add topic: keywords" aria-label="Add a topic, keywords separated by commas">`;
+}
+els.topics = $("topics");
+renderTopics();
+els.topics.addEventListener("click", (e) => {
+  const b = e.target.closest(".chip");
+  if (!b) return;
+  const t = b.dataset.topic;
+  if (e.target.closest("[data-drop-topic]")) {
+    delete state.myTopics[t];
+    state.topics.delete(t);
+    save();
+    renderTopics();
+    return refilter();
+  }
+  state.topics.has(t) ? state.topics.delete(t) : state.topics.add(t);
+  b.setAttribute("aria-pressed", state.topics.has(t));
+  refilter();
+  if (state.topics.size) loadDetails().then(refilter, () => {}); // descriptions sharpen the match; names work meanwhile
+});
+// Delete on a focused custom topic removes it, for keyboard users.
+els.topics.addEventListener("keydown", (e) => {
+  const b = e.target.closest(".chip.mine");
+  if (b && (e.key === "Delete" || e.key === "Backspace")) b.querySelector("[data-drop-topic]").click();
+  if (e.target.id !== "topic-add" || e.key !== "Enter") return;
+  const keys = e.target.value.trim();
+  if (!keys) return;
+  const label = keys.split(",")[0].trim().slice(0, 24);
+  state.myTopics[label] = keys;
+  state.topics.add(label);
+  save();
+  renderTopics();
+  $("topic-add").focus();
+  refilter();
+  loadDetails().then(refilter, () => {});
+});
+
+// Specializations are suggested course sets within the programme; the list changes with the programme.
+els.specSel = $("spec");
+function renderSpecs() {
+  const specs = programmes.find((p) => p.name === state.programme).specs;
+  state.spec = "";
+  els.specSel.disabled = !specs.length;
+  els.specSel.innerHTML = specs.length
+    ? `<option value="">All courses</option>` + specs.map((s) => `<option>${esc(s.name)}</option>`).join("")
+    : `<option value="">No specializations</option>`;
+}
+renderSpecs();
+els.specSel.addEventListener("change", () => { state.spec = els.specSel.value; refilter(); });
 
 els.outside.checked = state.outside;
 els.outside.addEventListener("change", () => { state.outside = els.outside.checked; save(); render(); });
+els.hideOff = $("hide-off");
+els.hideOff.checked = state.hideOff;
+els.hideOff.addEventListener("change", () => { state.hideOff = els.hideOff.checked; save(); render(); });
 
 els.board.addEventListener("mouseover", (e) => {
   const card = e.target.closest(".card");

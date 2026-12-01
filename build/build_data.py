@@ -229,6 +229,49 @@ def parse_programme(page):
     return groups or None
 
 
+SPEC_LINK = r'href="((?:https?://(?:www\.)?dtu\.dk)?/[^"#?]*/specialization/[^"#?]+)"'
+
+
+def spec_path(href):
+    return re.sub(r"^https?://(www\.)?dtu\.dk", "", href).rstrip("/")
+
+
+def spec_page(path):
+    """A specialization page, or "" if it can't be fetched."""
+    url = "https://www.dtu.dk" + path
+    try:
+        return fetch(url, f"spec_{'_'.join(path.split('/')[-3::2])}.html")  # spec_programme_specialization
+    except (urllib.error.URLError, TimeoutError):
+        print("Could not fetch", url)
+        return ""
+
+
+def parse_specs(page):
+    """Specializations: name, link and suggested courses from each specialization page on dtu.dk.
+
+    A programme page can still link to the old, dead URL of a renamed specialization. Then the side
+    menus of its other specialization pages are followed, as they have the current URL. They aren't
+    followed otherwise, because they also list pages that aren't specializations, like General electives.
+    """
+    start = page.find('<h2 id="Specializations"')
+    if start < 0:
+        return []
+    section = page[start:page.find("<h2", start + 5)]
+    pages = {p: spec_page(p) for p in dict.fromkeys(map(spec_path, re.findall(SPEC_LINK, section)))}
+    if not all(pages.values()):
+        menus = [q for p, spec in pages.items() for q in map(spec_path, re.findall(SPEC_LINK, spec))
+                 if q.startswith(p.rsplit("/", 1)[0] + "/")]  # same programme only
+        pages.update({q: spec_page(q) for q in dict.fromkeys(menus) if q not in pages})
+    specs = []
+    for path, spec in pages.items():
+        found = list(dict.fromkeys(re.findall(rf"kurser\.dtu\.dk/course/[^/\"]+/({CODE})", spec)))
+        if found:
+            title = re.search(r"<h1[^>]*>(.*?)</h1>", spec, re.S)
+            name = re.sub(r"\s*-\s*Speciali[sz]ation$", "", text(title.group(1))) if title else path.rsplit("/", 1)[1]
+            specs.append({"name": name, "url": "https://www.dtu.dk" + path, "courses": found})
+    return specs
+
+
 def main():
     courses = load_courses()
     index = fetch(MSC_INDEX, "msc_index.html")
@@ -250,7 +293,7 @@ def main():
                     "slots": [g["slot"]] if g["slot"] else [], "pre": [], "rec": [], "votes": 0,
                 }
             del g["name"], g["ects"], g["slot"]
-        programmes.append({"name": name, "url": STUDENT + link, "courses": groups})
+        programmes.append({"name": name, "url": STUDENT + link, "courses": groups, "specs": parse_specs(page)})
 
     out = {"programmes": programmes, "courses": courses}
     js = "window.DATA = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"

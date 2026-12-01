@@ -1,6 +1,7 @@
 """Run with: python3 test_build_data.py"""
 
-from build_data import codes, parse_programme, parse_staff, prose
+import build_data
+from build_data import codes, parse_programme, parse_specs, parse_staff, prose
 
 
 def row(code):
@@ -59,4 +60,38 @@ assert parse_staff(INFO) == [
     {"name": "Bo Why"},
 ], parse_staff(INFO)
 assert parse_staff("<html>no responsibles</html>") == []
+# Specializations: each linked page gives a name and its listed courses; pages without courses are left out.
+# A dead link makes the side menu add renamed siblings of the same programme, not other programmes' specializations.
+MENU = (
+    '<a href="/x/msc-programmes/cse/specialization/ai">AI</a><a href="/x/msc-programmes/cse/specialization/cloud/">Cloud</a>'
+    '<a href="/x/msc-programmes/other/specialization/z">Other</a>'
+)
+SPEC_PAGES = {
+    "spec_cse_ai.html": MENU + "<h1> AI and Algorithms - Specialization </h1>" + table("02249", "02280", "02249"),
+    "spec_cse_empty.html": MENU + "<h1>Empty</h1><p>No list</p>",
+    "spec_cse_cloud.html": MENU + "<h1>Cloud - Specialization</h1>" + table("02226"),
+}
+
+
+def fake_fetch(url, name):
+    if name not in SPEC_PAGES:
+        raise build_data.urllib.error.HTTPError(url, 404, "Not Found", None, None)
+    return SPEC_PAGES[name]
+
+
+build_data.fetch = fake_fetch
+SPECS = (
+    '<h2 id="Specializations">Specializations</h2><ul>'
+    '<li><a href="http://www.dtu.dk/x/msc-programmes/cse/specialization/ai">AI</a></li>'
+    '<li><a href="http://www.dtu.dk/x/msc-programmes/cse/specialization/empty">Empty</a></li>'
+    '<li><a href="http://www.dtu.dk/x/msc-programmes/cse/specialization/old-name">Old</a></li>'
+    '<li><a href="http://cse.compute.dtu.dk">Info</a></li></ul><h2 id="Curriculum">Curriculum</h2>'
+)
+assert parse_specs(SPECS) == [
+    {"name": "AI and Algorithms", "url": "https://www.dtu.dk/x/msc-programmes/cse/specialization/ai", "courses": ["02249", "02280"]},
+    {"name": "Cloud", "url": "https://www.dtu.dk/x/msc-programmes/cse/specialization/cloud", "courses": ["02226"]},
+], parse_specs(SPECS)
+# With no dead link, the side menu isn't followed.
+assert [x["name"] for x in parse_specs(SPECS.replace("old-name", "ai"))] == ["AI and Algorithms"]
+assert parse_specs("<h2>None</h2>") == []
 print("ok")
