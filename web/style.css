@@ -84,6 +84,9 @@ select, input[type="text"], input:not([type]) {
 }
 .theme-toggle:hover, .bar-collapse:hover { color: var(--text); }
 .theme-toggle svg, .bar-collapse svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Close and remove. Odd sizes put the crossing mid-pixel; at even sizes its centre renders pale. */
+.ico { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.row-remove .ico { width: 15px; height: 15px; }
 .theme-toggle[aria-pressed="true"] .moon, .theme-toggle[aria-pressed="false"] .sun { display: none; }
 /* My courses is the bar's one primary action: filled with the accent */
 .mine-open {
@@ -107,11 +110,10 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.chips { display: flex; gap: 4px; }
-.chips.wrap { flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .topic-add { width: 150px; height: 32px; }
 .chip.mine { padding-right: 4px; }
-.chip .x { padding: 0 4px; border-radius: 4px; color: inherit; opacity: 0.7; }
+.chip .x { display: grid; padding: 2px; border-radius: 4px; color: inherit; opacity: 0.7; }
 .chip .x:hover { opacity: 1; background: var(--line-strong); }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 24px; flex-basis: 100%; }
 .filters[hidden] { display: none; }
@@ -271,16 +273,16 @@ select:focus-visible, input:focus-visible, button:focus-visible {
   right: 4px;
   width: 20px;
   height: 20px;
+  padding: 0;
+  place-items: center;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font: inherit;
-  line-height: 1;
   cursor: pointer;
   display: none;
 }
-.card:hover .remove, .card:focus-within .remove { display: block; }
+.card:hover .remove, .card:focus-within .remove { display: grid; }
 .card .remove:hover { background: var(--sunk); color: var(--text); }
 .card:hover:has(> .remove) .slot { visibility: hidden; }
 
@@ -305,12 +307,12 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 }
 .tip.pinned { pointer-events: auto; }
 .tip h3 { margin: 0 0 2px; font-size: 14px; font-weight: 500; }
-.tip .sub { color: var(--muted); font-family: var(--mono); margin-bottom: 10px; }
+.tip .sub { color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
 .tip dl { display: grid; grid-template-columns: 88px 1fr; gap: 4px 8px; margin: 0; }
 .tip dt { color: var(--muted); }
 .tip dd { margin: 0; font-variant-numeric: tabular-nums; }
 .tip .num { font-family: var(--mono); }
-.tip .group { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text-2); }
+.tip .group { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text-2); }
 .tip .link { display: inline-block; margin-top: 8px; color: var(--accent); }
 .tip .hint { margin-top: 8px; color: var(--muted); }
 
@@ -473,15 +475,15 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 .mine-table .cat { color: var(--muted); font-size: 11px; }
 .mine-table .warn { color: var(--accent); }
 .row-remove {
+  display: inline-grid;
+  place-items: center;
   width: 28px;
   height: 28px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-family: inherit;
-  font-size: 18px;
-  line-height: 1;
   cursor: pointer;
   transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }

@@ -80,6 +80,8 @@ const shut = (d) => {
   });
 };
 
+// The close and remove icon, drawn like the bar's other line icons.
+const xIcon = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const periodsOf = (c) => (courses[c]?.period || "").split(" + ").filter((p) => p in PERIOD_ORDER);
 const shortSlot = (s) => s.match(/\b[EF]\d[AB]?\b/)?.[0] || (s.startsWith("3-week") ? s.slice(7, 10) : s.startsWith("Special") ? "Special" : "");
@@ -243,7 +245,7 @@ function cardHtml(c, node, withGroup = false) {
     <span class="name">${esc(nameOf(c) || t("Unknown course"))}</span>
     <span class="facts">${facts.map((f) => (f.startsWith("<") ? f : `<span>${f}</span>`)).join("")}</span>
     ${withGroup ? `<span class="kind">${laneTitle(node.kind)}</span>` : ""}</button>${
-      node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="${t("Remove {c}", { c })}">×</button>` : ""}
+      node.added && !withGroup ? `<button class="remove" data-remove="${c}" aria-label="${t("Remove {c}", { c })}">${xIcon}</button>` : ""}
   </div>`;
 }
 
@@ -516,7 +518,7 @@ function openFocus(code) {
       <div><div class="fcode">${code} · ${fullTitle(graph.nodes.get(code).kind)}</div><h2>${esc(nameOf(code))}</h2></div>
       <div class="chips" role="group" aria-label="${t("My status")}">${Object.entries(STATUSES).map(([st, label]) =>
         `<button class="chip" data-status="${st}" aria-pressed="${state.status[code] === st}">${t(label)}</button>`).join("")}</div>
-      <button class="row-remove fclose" data-close aria-label="${t("Close")}">×</button>
+      <button class="row-remove fclose" data-close aria-label="${t("Close")}">${xIcon}</button>
     </header>
     <div class="ftabs">
       <div role="tablist" aria-label="${t("Course view")}">
@@ -737,7 +739,7 @@ els.lang.addEventListener("change", () => {
   location.reload();
 });
 
-// About: the legend, shortcuts and sources. Closes on its × or a click outside the panel.
+// About: the legend, shortcuts and sources. Closes on its close button or a click outside the panel.
 els.about = $("about");
 $("about-open").addEventListener("click", () => els.about.showModal());
 els.about.addEventListener("click", (e) => {
@@ -821,7 +823,7 @@ function renderTopics() {
   els.topics.innerHTML = Object.keys(allTopics()).map((label) => {
     const mine = label in state.myTopics;
     return `<button class="chip${mine ? " mine" : ""}" data-topic="${esc(label)}" aria-pressed="${state.topics.has(label)}"${mine ? ' aria-keyshortcuts="Delete Backspace"' : ""} title="${esc(allTopics()[label])}">${esc(mine ? label : t(label))}${
-      mine ? `<span class="x" data-drop-topic aria-hidden="true">×</span>` : ""}</button>`;
+      mine ? `<span class="x" data-drop-topic aria-hidden="true">${xIcon}</span>` : ""}</button>`;
   }).join("") + `<input class="topic-add" id="topic-add" placeholder="${t("Add topic: keywords")}" aria-label="${t("Add a topic, keywords separated by commas")}">`;
 }
 els.topics = $("topics");
@@ -998,7 +1000,7 @@ function renderMine() {
       <td>${esc(vocab(k.period || ""))}</td>
       <td class="num">${esc(slotsOf(c))}</td>
       <td><select data-set="term" aria-label="${t("Semester for {c}", { c })}">${allowedTerms(state.status[c]).map(([v, l]) => opt(v, vocab(l), state.term[c])).join("")}</select></td>
-      <td><button class="row-remove" data-remove-mark aria-label="${t("Remove {c} from my courses", { c })}">×</button></td>
+      <td><button class="row-remove" data-remove-mark aria-label="${t("Remove {c} from my courses", { c })}">${xIcon}</button></td>
     </tr>`;
   }
   els.mineBody.innerHTML = `<table class="mine-table"><thead><tr>${["Status", "Code", "Course", "ECTS", "Study period", "Slot", "Semester", ""].map((h) => `<th scope="col">${t(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
